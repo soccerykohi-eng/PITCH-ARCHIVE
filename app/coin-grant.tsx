@@ -23,6 +23,7 @@ export default function CoinGrant({ users, refresh }: {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const emails = players.filter(p => mode === "all" || selected.includes(p.email)).map(p => p.email);
+  const matches = players.filter(p => (p.displayName + " " + p.email).toLowerCase().includes(query.trim().toLowerCase()));
   const amount = Number(value);
   const valid = (self || emails.length > 0) && Number.isInteger(amount) && amount >= 1 && amount <= 100000;
 
@@ -57,9 +58,9 @@ export default function CoinGrant({ users, refresh }: {
   }
 
   return (
-    <details style={{ marginBlock: 16 }}>
-      <summary style={{ cursor: "pointer", fontWeight: 700 }}>コイン配布</summary>
-      <div style={{ display: "grid", gap: 12, paddingBlock: 12, minWidth: 0 }}>
+    <section className="admin-compact-panel coin-grant" aria-label="コイン配布">
+      <h3>コイン配布</h3>
+      <div className="coin-grant-form">
         {grant ? <>
           {grant.emails ? <>
             {grant.gift&&<p>メッセージ　{grant.message||"なし"}</p>}
@@ -75,7 +76,7 @@ export default function CoinGrant({ users, refresh }: {
           <Button type="button" disabled={busy} onClick={send}>{busy ? "配布中…" : message ? "同じ配布IDで再試行" : grant.target === "self" ? "追加を確定" : "配布を確定"}</Button>
           <Button type="button" variant="outline" disabled={busy} onClick={() => { setGrant(null); setMessage(""); }}>戻る</Button>
         </> : <>
-          <div role="group" aria-label="配布先" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          <div role="group" aria-label="配布先">
             {(["individual", "all", "self"] as const).map(key => (
               <Button key={key} type="button" aria-pressed={mode === key}
                 variant={mode === key ? "default" : "outline"}
@@ -89,7 +90,8 @@ export default function CoinGrant({ users, refresh }: {
           {mode === "individual" && <>
             <Input aria-label="配布先を検索" placeholder="配布先を名前・メールで検索" value={query} onChange={e => setQuery(e.target.value)} />
             <div style={{ maxHeight: 200, overflow: "auto" }}>
-              {players.filter(p => (p.displayName + " " + p.email).toLowerCase().includes(query.trim().toLowerCase())).map(p =>
+              {!matches.length && <p>該当する配布先がありません</p>}
+              {matches.map(p =>
                 <label key={p.email} style={{ display: "block", paddingBlock: 8, overflowWrap: "anywhere" }}>
                   <input type="checkbox" checked={selected.includes(p.email)} onChange={e => setSelected(e.target.checked ? [...selected, p.email] : selected.filter(email => email !== p.email))} />
                   {" "}{p.displayName} <small>{p.email}</small>
@@ -109,8 +111,8 @@ export default function CoinGrant({ users, refresh }: {
             setGrant(self ? { id, amount, target: "self" } : { id, amount, emails, gift, message:gift?note.trim():"" });
           }}>{self ? "追加内容を確認" : `${emails.length}人への配布内容を確認`}</Button>
         </>}
-        <div role="status">{message}</div>
+        {message && <div role="status">{message}</div>}
       </div>
-    </details>
+    </section>
   );
 }

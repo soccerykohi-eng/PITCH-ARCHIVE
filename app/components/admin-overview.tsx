@@ -1,3 +1,5 @@
+import { useState } from "react";
+import AdminOperations from "../admin-operations";
 import { CalendarClock, ChevronRight, UserRoundCheck } from "lucide-react";
 import { packSchedule } from "../admin-overview";
 import type { PackView } from "../types";
@@ -15,6 +17,7 @@ export default function AdminOverview({ packs, capacity, pending, players, showP
   showPacks: (status: PackView["status"], id?: string) => void;
   showPending: () => void;
 }) {
+  const [showLogs, setShowLogs] = useState(false);
   const events = packSchedule(packs);
   const count = (status: PackView["status"]) => packs.filter(pack => pack.status === status).length;
   const live = count("published");
@@ -54,6 +57,10 @@ export default function AdminOverview({ packs, capacity, pending, players, showP
           </button>
         )}
       </section>
+      <details className="ops-history" onToggle={event => setShowLogs(event.currentTarget.open)}>
+        <summary>操作履歴</summary>
+        {showLogs && <AdminOperations />}
+      </details>
     </div>
   );
 }
