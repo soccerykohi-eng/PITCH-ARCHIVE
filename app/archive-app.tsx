@@ -12,6 +12,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import AdminOverview from "./components/admin-overview";
 import CoinGrant from "./coin-grant";
 import NativeBackButton from "./components/native-back-button";
 import {
@@ -44,6 +45,7 @@ import {
   ChevronRight,
   Coins,
   FileText,
+  LayoutDashboard,
   LibraryBig,
   KeyRound,
   PackageOpen,
@@ -683,6 +685,7 @@ function AdminPack({
             {pack.status === "scheduled" && pack.publishAt ? (
               <span>
                 {new Date(pack.publishAt).toLocaleString("ja-JP", {
+                  timeZone: "Asia/Tokyo",
                   month: "numeric",
                   day: "numeric",
                   hour: "2-digit",
@@ -1082,7 +1085,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
     "ALL" | PackView["status"]
   >("ALL");
   const [userSearch, setUserSearch] = useState("");
-  const [userFilter, setUserFilter] = useState<"all" | "unlinked" | "candidate">("all");
+  const [userFilter, setUserFilter] = useState<"all" | "pending" | "unlinked" | "candidate">("all");
   const [selectedUserEmails, setSelectedUserEmails] = useState<string[]>([]);
   const [purgePreview, setPurgePreview] = useState<PurgePreview | null>(null);
   const [purgeConfirmation, setPurgeConfirmation] = useState("");
@@ -1091,13 +1094,24 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
   const [adminPackSearch, setAdminPackSearch] = useState("");
   const [adminPackPage, setAdminPackPage] = useState(1);
   const [adminView, setAdminView] = useState<
-    "players" | "packs" | "cards" | "operations"
+    "overview" | "players" | "packs" | "cards" | "operations"
   >("packs");
   const [googleLinked, setGoogleLinked] = useState<boolean | null>(null);
   const [adminGoogleLinked, setAdminGoogleLinked] = useState<boolean | null>(null);
   const [managedUser, setManagedUser] = useState<UserView | null>(null);
   const [activeTab, setActiveTab] = useState<string>(routeTab);
   function openAdmin(view: typeof adminView) {
+    if (view === "players") {
+      setUserSearch("");
+      setUserFilter("all");
+      setSelectedUserEmails([]);
+      setUserPage(1);
+    }
+    if (view === "packs") {
+      setAdminPackSearch("");
+      setAdminPackFilter("ALL");
+      setAdminPackPage(1);
+    }
     setAdminView(view);
     setActiveTab("admin");
     document.querySelector(".player-app-shell > .player-scroll")?.scrollTo(0, 0);
@@ -1304,19 +1318,16 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
 
   const isAdmin = dashboard.session.role === "admin";
   const pendingUsers = dashboard.users.filter(
-    (user) => user.status === "pending",
+    (user) => user.role === "player" && user.status === "pending",
   );
   const publishedPacks = dashboard.packs.filter(
     (pack) => pack.status === "published",
-  );
-  const archivedPacks = dashboard.packs.filter(
-    (pack) => pack.status === "archived",
   );
   const playerUsers = dashboard.users.filter((user) => user.role === "player");
   const normalizedUserSearch = userSearch.trim().toLocaleLowerCase();
   const isCleanupCandidate=(user:UserView) => !user.googleLinked && user.cardCount === 0 && user.friendCount === 0 && user.tradeCount === 0 && user.packOpeningCount === 0;
   const filteredUsers = playerUsers.filter((user) =>
-    (userFilter === "all" || (userFilter === "unlinked" && !user.googleLinked) || (userFilter === "candidate" && isCleanupCandidate(user))) &&
+    (userFilter === "all" || (userFilter === "pending" && user.status === "pending") || (userFilter === "unlinked" && !user.googleLinked) || (userFilter === "candidate" && isCleanupCandidate(user))) &&
     (!normalizedUserSearch || `${user.displayName} ${user.email}`.toLocaleLowerCase().includes(normalizedUserSearch)),
   );
   const userPageCount = Math.max(
@@ -1617,7 +1628,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                 <button
                   type="button"
                   className="admin-menu-link"
-                  onClick={() => openAdmin(adminView)}
+                  onClick={() => openAdmin("overview")}
                 >
                   <ShieldCheck />
                   <span>
@@ -1644,82 +1655,42 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
             <section className="admin-compact-header">
               <div>
                 <p className="section-kicker">ADMIN CONTROL</p>
-                <h2>運営</h2>
+                <h2>運営ダッシュボード</h2>
               </div>
               <Button onClick={() => setPackDialogOpen(true)}>
                 ＋ パック作成
               </Button>
             </section>
-            <section className="admin-stats" aria-label="運営状況">
-              <div>
-                <span>公開中</span>
-                <strong>{publishedPacks.length}</strong>
-                <small>/ {MAX_PUBLISHED_PACKS}</small>
-              </div>
-              <div>
-                <span>公開予約</span>
-                <strong>
-                  {
-                    dashboard.packs.filter(
-                      (pack) => pack.status === "scheduled",
-                    ).length
-                  }
-                </strong>
-                <small>SCHEDULED</small>
-              </div>
-              <div>
-                <span>下書き</span>
-                <strong>
-                  {
-                    dashboard.packs.filter((pack) => pack.status === "draft")
-                      .length
-                  }
-                </strong>
-                <small>DRAFTS</small>
-              </div>
-              <div>
-                <span>終了</span>
-                <strong>{archivedPacks.length}</strong>
-                <small>ARCHIVED</small>
-              </div>
-            </section>
             <nav className="admin-view-nav" aria-label="運営機能">
-              <button
-                type="button"
-                className={adminView === "packs" ? "is-active" : ""}
-                onClick={() => setAdminView("packs")}
-              >
-                <PackageOpen />
-                パック<span>{dashboard.packs.length}</span>
-              </button>
-              <button
-                type="button"
-                className={adminView === "cards" ? "is-active" : ""}
-                onClick={() => setAdminView("cards")}
-              >
-                <LibraryBig />
-                カード<span>{cardCatalog.length}</span>
-              </button>
-              <button
-                type="button"
-                className={adminView === "players" ? "is-active" : ""}
-                onClick={() => setAdminView("players")}
-              >
-                <UsersRound />
-                参加者
-                {pendingUsers.length ? (
-                  <span>{pendingUsers.length}</span>
-                ) : null}
-              </button>
-              <button
-                type="button"
-                className={adminView === "operations" ? "is-active" : ""}
-                onClick={() => setAdminView("operations")}
-              >
-                <ShieldCheck />
-                ツール
-              </button>
+              {([
+                ["overview", "概要", LayoutDashboard],
+                ["packs", "パック", PackageOpen],
+                ["cards", "カード", LibraryBig],
+                ["players", "参加者", UsersRound],
+                ["operations", "ツール", ShieldCheck],
+              ] as const).map(([view, label, Icon]) => (
+                <button key={view} type="button" aria-pressed={adminView === view}
+                  className={adminView === view ? "is-active" : ""}
+                  onClick={() => setAdminView(view)}>
+                  <Icon aria-hidden="true"/>{label}
+                  {view === "players" && pendingUsers.length > 0 && <b>{pendingUsers.length}</b>}
+                </button>
+              ))}
             </nav>
+            {adminView === "overview" && (
+              <AdminOverview packs={dashboard.packs} capacity={MAX_PUBLISHED_PACKS}
+                pending={pendingUsers.length} players={playerUsers.length}
+                showPending={() => {
+                  openAdmin("players");
+                  setUserFilter("pending");
+                }}
+                showPacks={(status, id) => {
+                  openAdmin("packs");
+                  setAdminPackFilter(status);
+                  if (id) setAdminPackSearch(dashboard.packs.find(pack => pack.id === id)?.name ?? "");
+                }}
+              />
+            )}
             {adminView === "players" ? (
               <section className="admin-section admin-compact-panel">
                 <div className="admin-section-head">
@@ -1729,7 +1700,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                   </div>
                   <span>{pendingUsers.length} PENDING</span>
                 </div>
-                <CoinGrant users={playerUsers} refresh={refreshDashboard} />
+                {userFilter !== "pending" && <CoinGrant users={playerUsers} refresh={refreshDashboard} />}
                 <div className="admin-list-toolbar">
                   <Input
                     value={userSearch}
@@ -1744,7 +1715,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                   <span>{filteredUsers.length}人</span>
                 </div>
                 <div className="user-cleanup-filters" aria-label="参加者フィルター">
-                  {([ ["all","全員"],["unlinked","Google未連携"],["candidate","整理候補"] ] as const).map(([value,label]) => (
+                  {([ ["all","全員"],["pending","承認待ち"],["unlinked","Google未連携"],["candidate","整理候補"] ] as const).map(([value,label]) => (
                     <button type="button" className={userFilter === value ? "is-active" : ""} key={value} onClick={() => { setUserFilter(value);setUserPage(1);setSelectedUserEmails([]); }}>{label}</button>
                   ))}
                   <button type="button" onClick={() => {
