@@ -268,7 +268,7 @@ function PublicPack({
       </div>
       <div className="featured-pack-status">
         <div>
-          <span>{openingStatus}</span>
+          <span>{complete ? "全種類所持" : openingStatus}</span>
           {pack.endAt != null ? <time dateTime={new Date(pack.endAt).toISOString()}>
             {new Date(pack.endAt).toLocaleString("ja-JP", {
               timeZone:"Asia/Tokyo", month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit", hourCycle:"h23",
@@ -282,10 +282,12 @@ function PublicPack({
         </div>
       </div>
       <div className="featured-pack-actions">
-        <Button disabled={!pack.cards.length} onClick={onOpen}>
-          <Sparkles size={16} />
-          <span className="pack-action-full">{firstOpen ? "無料でパックを開ける" : "100コインでパックを開ける"}</span>
-          <span className="pack-action-short">{firstOpen ? "無料で開ける" : "100コインで開ける"}</span>
+        <Button disabled={complete || !pack.cards.length} onClick={onOpen}>
+          {complete ? "コンプリート済み" : <>
+            <Sparkles size={16} />
+            <span className="pack-action-full">{firstOpen ? "無料でパックを開ける" : "100コインでパックを開ける"}</span>
+            <span className="pack-action-short">{firstOpen ? "無料で開ける" : "100コインで開ける"}</span>
+          </>}
         </Button>
         <button type="button" onClick={onViewCards}>
           <span className="pack-action-full">収録カードを見る</span>
