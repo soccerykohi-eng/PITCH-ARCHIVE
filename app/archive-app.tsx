@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -182,18 +183,26 @@ function CardTile({
   );
 }
 
+function getOwnedIds(collection: SharedCard[]) {
+  return new Set(collection.filter(card => (card.quantity ?? 1) > 0).map(card => card.id));
+}
+
 function PublicPack({
   pack,
+  ownedIds,
   onOpen,
   onViewCards,
 }: {
   pack: PackView;
+  ownedIds: ReadonlySet<string>;
   onOpen: () => void;
   onViewCards: () => void;
 }) {
   const [cardIndex, setCardIndex] = useState(0);
   const swipeStart = useRef<number | null>(null);
   const cardCount = pack.cards.length;
+  const owned = pack.cards.filter(card => ownedIds.has(card.id)).length;
+  const complete = cardCount > 0 && owned === cardCount;
   const changeCard = (offset: number) => {
     if (cardCount < 2) return;
     setCardIndex((index) => (index + offset + cardCount) % cardCount);
@@ -216,6 +225,7 @@ function PublicPack({
         aria-label={`${pack.name}の収録カード`}
         onPointerDown={(event) => {
           event.stopPropagation();
+          if ((event.target as HTMLElement).closest("button")) return;
           swipeStart.current=event.clientX;
           event.currentTarget.setPointerCapture(event.pointerId);
         }}
@@ -259,15 +269,27 @@ function PublicPack({
       <div className="featured-pack-status">
         <div>
           <span>{openingStatus}</span>
+          {pack.endAt != null ? <time dateTime={new Date(pack.endAt).toISOString()}>
+            {new Date(pack.endAt).toLocaleString("ja-JP", {
+              timeZone:"Asia/Tokyo", month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit", hourCycle:"h23",
+            })} 終了（日本時間）
+          </time> : <small>終了日時の設定なし</small>}
+        </div>
+        <div className="pack-progress">
+          <span>{complete ? "コンプリート" : "収集状況"}</span>
+          <strong>{owned} / {cardCount} 種類</strong>
+          <progress value={owned} max={cardCount || 1} aria-label="収集状況"/>
         </div>
       </div>
       <div className="featured-pack-actions">
         <Button disabled={!pack.cards.length} onClick={onOpen}>
           <Sparkles size={16} />
-          {firstOpen ? "無料でパックを開ける" : "100コインでパックを開ける"}
+          <span className="pack-action-full">{firstOpen ? "無料でパックを開ける" : "100コインでパックを開ける"}</span>
+          <span className="pack-action-short">{firstOpen ? "無料で開ける" : "100コインで開ける"}</span>
         </Button>
         <button type="button" onClick={onViewCards}>
-          収録カードを見る
+          <span className="pack-action-full">収録カードを見る</span>
+          <span className="pack-action-short">収録一覧</span>
           <ChevronRight size={15} />
         </button>
       </div>
@@ -284,21 +306,29 @@ function PackCardCatalog({
   pack: PackView;
   collection: SharedCard[];
   onBack: () => void;
-  onCardSelect: (card: SharedCard) => void;
+  onCardSelect: (card: SharedCard, scope: SharedCard[]) => void;
 }) {
-  const ownedIds = new Set(
-    collection.filter((card) => (card.quantity ?? 1) > 0).map((card) => card.id),
-  );
+  const [missingOnly, setMissingOnly] = useState(false);
+  const ownedIds = getOwnedIds(collection);
+  const missing = pack.cards.filter(card => !ownedIds.has(card.id));
   return (
     <section className="pack-catalog-page">
       <header className="pack-catalog-header">
         <div>
           <h1>{pack.name}</h1>
           <span>{pack.cards.length} CARDS</span>
+          <span>所持 {pack.cards.length - missing.length} / {pack.cards.length} 種類</span>
         </div>
+        <button type="button" className="pack-missing" aria-pressed={missingOnly}
+          onClick={() => setMissingOnly(value => !value)}>
+          未所持のみ（{missing.length}）
+        </button>
       </header>
+      {missingOnly && !missing.length && <p className="pack-complete">
+        {pack.cards.length ? "全種類を所持しています" : "収録カードはありません"}
+      </p>}
       <div className="pack-catalog-grid">
-        {pack.cards.map((card, index) => (
+        {pack.cards.map((card, index) => missingOnly && ownedIds.has(card.id) ? null : (
           <div
             className={`select-card ${ownedIds.has(card.id) ? "is-selected" : ""}`}
             key={card.id}
@@ -306,7 +336,7 @@ function PackCardCatalog({
             <i className="pack-card-number">
               {String(index + 1).padStart(2, "0")}
             </i>
-            <CardTile card={card} onSelect={() => onCardSelect(card)} />
+            <CardTile card={card} onSelect={() => onCardSelect(card, missingOnly ? missing : pack.cards)} />
             {ownedIds.has(card.id) ? (
               <span className="drawn-label">所持</span>
             ) : null}
@@ -1077,10 +1107,27 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
   const [packDialogOpen, setPackDialogOpen] = useState(false);
   const [creatingPack, setCreatingPack] = useState(false);
   const [claim, setClaim] = useState<PackView | null>(null);
+  const packRail = useRef<HTMLDivElement>(null);
+  const [selectedPackId, setSelectedPackId] = useState("");
   const [viewingPack, setViewingPack] = useState<PackView | null>(null);
   const [selectedCardScope, setSelectedCardScope] = useState<SharedCard[]>([]);
   const [selectedCard, setSelectedCard] = useState<SharedCard | null>(null);
   const [book,setBook]=useState(false);
+  const publishedPacks = dashboard.packs.filter(
+    (pack) => pack.status === "published",
+  );
+  const selectedPack = Math.max(0, publishedPacks.findIndex(pack => pack.id === selectedPackId));
+  const restorePack = useEffectEvent((rail: HTMLDivElement) => {
+    rail.scrollLeft = rail.clientWidth * selectedPack;
+  });
+  const releaseIds = JSON.stringify(publishedPacks.map(pack => pack.id));
+  useEffect(() => {
+    const rail = packRail.current;
+    if (!rail) return;
+    const resize = new ResizeObserver(() => restorePack(rail));
+    resize.observe(rail);
+    return () => resize.disconnect();
+  }, [viewingPack, releaseIds, activeRoot]);
   const [collectionSearch, setCollectionSearch] = useState("");
   const [rarityFilter, setRarityFilter] = useState("ALL");
   const [seriesFilter, setSeriesFilter] = useState("ALL");
@@ -1294,6 +1341,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
   }
 
   function openPackCatalog(pack: PackView) {
+    setSelectedPackId(pack.id);
     setViewingPack(pack);
   }
 
@@ -1324,9 +1372,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
   const pendingUsers = dashboard.users.filter(
     (user) => user.role === "player" && user.status === "pending",
   );
-  const publishedPacks = dashboard.packs.filter(
-    (pack) => pack.status === "published",
-  );
+  const ownedIds = getOwnedIds(dashboard.collection);
   const playerUsers = dashboard.users.filter((user) => user.role === "player");
   const normalizedUserSearch = userSearch.trim().toLocaleLowerCase();
   const isCleanupCandidate=(user:UserView) => !user.googleLinked && user.cardCount === 0 && user.friendCount === 0 && user.tradeCount === 0 && user.packOpeningCount === 0;
@@ -1407,7 +1453,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
               pack={viewingPack}
               collection={dashboard.collection}
               onBack={() => setViewingPack(null)}
-              onCardSelect={(card) => openCard(card, viewingPack.cards)}
+              onCardSelect={openCard}
             />
           ) : (
             <>
@@ -1430,16 +1476,35 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
               <section className="pack-view-content">
                 <h2 className="pack-section-title">現在のパック</h2>
                 {publishedPacks.length ? (
-                  <div className="featured-pack-rail">
-                    {publishedPacks.map((pack) => (
-                      <PublicPack
-                        key={pack.id}
-                        pack={pack}
-                        onOpen={() => setClaim(pack)}
-                        onViewCards={() => openPackCatalog(pack)}
-                      />
-                    ))}
-                  </div>
+                  <>
+                    {publishedPacks.length > 1 && (
+                      <div className="pack-picker" role="group" aria-label="公開パックを選択">
+                        {publishedPacks.map((pack, index) => (
+                          <button key={pack.id} type="button" aria-pressed={index === selectedPack}
+                            onClick={() => {
+                              const rail = packRail.current;
+                              if (rail) rail.scrollTo({ left: index * rail.clientWidth, behavior: "instant" });
+                            }}>{pack.name}</button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="featured-pack-rail" ref={packRail}
+                      onScroll={event => {
+                        const rail = event.currentTarget;
+                        const index = Math.round(rail.scrollLeft / rail.clientWidth);
+                        if (publishedPacks[index]) setSelectedPackId(publishedPacks[index].id);
+                      }}>
+                      {publishedPacks.map((pack) => (
+                        <PublicPack
+                          key={pack.id}
+                          pack={pack}
+                          ownedIds={ownedIds}
+                          onOpen={() => setClaim(pack)}
+                          onViewCards={() => openPackCatalog(pack)}
+                        />
+                      ))}
+                    </div>
+                  </>
                 ) : (
                   <div className="network-empty pack-empty">
                     <PackageOpen size={30} />
@@ -1447,19 +1512,6 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                     <p>新しいパックが公開されると、ここに表示されます。</p>
                   </div>
                 )}
-                {publishedPacks.length > 1 ? (
-                  <div className="rail-hint">
-                    <span>横にスワイプしてパックを選択</span>
-                    <div>
-                      {publishedPacks.map((pack, index) => (
-                        <i
-                          key={pack.id}
-                          className={index === 0 ? "is-active" : ""}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
               </section>
             </>
           )}

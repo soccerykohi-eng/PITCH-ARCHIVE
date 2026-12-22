@@ -91,12 +91,12 @@ test("catalog marks all currently owned cards independently of the last draw", a
   const { default: ts } = await import("typescript");
   const { default: React } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const source = app.match(/^function PackCardCatalog\([\s\S]*?^}\s*$/m)[0];
+  const source = app.match(/^function getOwnedIds\([\s\S]*?^}/m)[0] + "\n" + app.match(/^function PackCardCatalog\([\s\S]*?^}\s*$/m)[0];
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 },
   });
-  const Catalog = Function("React", "CardTile", "NativeBackButton", outputText + "\nreturn PackCardCatalog;")(
-    React, ({ card }) => card.id, () => null,
+  const Catalog = Function("React", "useState", "CardTile", "NativeBackButton", outputText + "\nreturn PackCardCatalog;")(
+    React, React.useState, ({ card }) => card.id, () => null,
   );
   assert.match(app, /<PackCardCatalog\s+pack=\{viewingPack\}\s+collection=\{dashboard.collection\}/);
   const cards = ["first", "traded", "last"].map(id => ({ id }));
@@ -111,4 +111,31 @@ test("catalog marks all currently owned cards independently of the last draw", a
   assert.match(partial, /traded<span class="drawn-label">所持/);
   assert.doesNotMatch(render([]), /drawn-label|is-selected/);
   assert.match(render([{ id: "first", quantity: 1 }], null), /first<span class="drawn-label">所持/);
+});
+
+test("shows unique pack progress and the release deadline in Japan time", async () => {
+  const { default: ts } = await import("typescript");
+  const { default: React } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const source = app.match(/^function PublicPack\([\s\S]*?^}$/m)[0];
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 },
+  });
+  const icon = () => null;
+  const Pack = Function("React", "useState", "useRef", "Button", "Sparkles", "ChevronLeft", "ChevronRight", "PackageOpen", outputText + "\nreturn PublicPack;")(
+    React, React.useState, React.useRef, "button", icon, icon, icon, icon,
+  );
+  const cards = ["a", "b"].map(id => ({ id, name: id }));
+  function render(owned, endAt = null) {
+    return renderToStaticMarkup(React.createElement(Pack, {
+      pack: { name: "TEST", cards, endAt, openCount: 0 },
+      ownedIds: new Set(owned),
+    }));
+  }
+  const partial = render(["a", "a", "other"], Date.UTC(2026, 11, 31, 15, 30));
+  assert.match(partial, /1 \/ 2 種類/);
+  assert.match(partial, /1\/1 00:30 終了（日本時間）/);
+  assert.doesNotMatch(partial, /コンプリート/);
+  assert.match(render(["a", "b"]), /コンプリート/);
+  assert.match(render([]), /0 \/ 2 種類/);
 });
