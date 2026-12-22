@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { DashboardUser } from "./dashboard-types";
 
-type Grant = { id: string; amount: number; emails?: string[]; target?: "self"; gift?:boolean; message?:string };
+type Grant = { id: string; amount: number; emails?: string[]; target?: "self"; gift: true; message: string };
 
 export default function CoinGrant({ users, refresh }: {
   users: DashboardUser[];
@@ -14,7 +14,6 @@ export default function CoinGrant({ users, refresh }: {
   const players = users.filter(user => user.role === "player" && user.status === "approved");
   const [mode, setMode] = useState<"individual" | "all" | "self">("individual");
   const self = mode === "self";
-  const [gift,setGift]=useState(false);
   const [note,setNote]=useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -41,17 +40,17 @@ export default function CoinGrant({ users, refresh }: {
         setMessage(result.error ?? "配布結果を確認できません。同じ内容で再試行してください。");
         return;
       }
-      setGift(false);setNote("");
+      setNote("");
       setGrant(null);
       setSelected([]);
       setMode("individual");
       setValue("");
       setQuery("");
-      setMessage(grant.gift ? `${result.count}人のボックスに送りました。` : grant.target === "self"
-        ? `自分に${result.amount.toLocaleString("ja-JP")}コイン追加しました。`
-        : `${result.count}人に各${result.amount.toLocaleString("ja-JP")}コイン配布しました。`);
+      setMessage(grant.target === "self"
+        ? "自分のプレゼントボックスに送りました。"
+        : `${result.count}人のプレゼントボックスに送りました。`);
       try { await refresh(); }
-      catch { setMessage("配布済みです。残高を更新するには再読み込みしてください。"); }
+      catch { setMessage("送信済みです。プレゼントボックスを更新するには再読み込みしてください。"); }
     } catch {
       setMessage("配布結果を確認できません。配布IDを変えずに再試行できます。");
     } finally { setBusy(false); }
@@ -61,19 +60,20 @@ export default function CoinGrant({ users, refresh }: {
     <section className="admin-compact-panel coin-grant" aria-label="コイン配布">
       <h3>コイン配布</h3>
       <div className="coin-grant-form">
+        <p>コインはプレゼントボックスに届き、受け取ると残高に反映されます。</p>
         {grant ? <>
+          <p>メッセージ　{grant.message || "なし"}</p>
           {grant.emails ? <>
-            {grant.gift&&<p>メッセージ　{grant.message||"なし"}</p>}
             <strong>{grant.emails.length}人 × {grant.amount.toLocaleString("ja-JP")}コイン</strong>
             <div style={{ maxHeight: 160, overflow: "auto", overflowWrap: "anywhere" }}>
               {grant.emails.map(email => <div key={email}>{players.find(p => p.email === email)?.displayName}（{email}）</div>)}
             </div>
-            <p>合計 {(grant.emails.length * grant.amount).toLocaleString("ja-JP")} コインを{grant.gift?"プレゼントボックスに送ります。":"即時加算します。"}取り消しはできません。</p>
+            <p>合計 {(grant.emails.length * grant.amount).toLocaleString("ja-JP")} コインをプレゼントボックスに送ります。取り消しはできません。</p>
           </> : <>
-            <strong>自分に追加 · {grant.amount.toLocaleString("ja-JP")}コイン</strong>
-            <p>ログイン中の運営アカウントだけに即時加算します。取り消しはできません。</p>
+            <strong>自分に送る · {grant.amount.toLocaleString("ja-JP")}コイン</strong>
+            <p>自分のプレゼントボックスに送ります。取り消しはできません。</p>
           </>}
-          <Button type="button" disabled={busy} onClick={send}>{busy ? "配布中…" : message ? "同じ配布IDで再試行" : grant.target === "self" ? "追加を確定" : "配布を確定"}</Button>
+          <Button type="button" disabled={busy} onClick={send}>{busy ? "配布中…" : message ? "同じ配布IDで再試行" : "送信を確定"}</Button>
           <Button type="button" variant="outline" disabled={busy} onClick={() => { setGrant(null); setMessage(""); }}>戻る</Button>
         </> : <>
           <div role="group" aria-label="配布先">
@@ -81,7 +81,7 @@ export default function CoinGrant({ users, refresh }: {
               <Button key={key} type="button" aria-pressed={mode === key}
                 variant={mode === key ? "default" : "outline"}
                 disabled={busy} onClick={() => { setMode(key); setMessage(""); }}>
-                {key === "self" ? "自分に追加" : key === "all" ? "全員に配布" : "個別に配布"}
+                {key === "self" ? "自分に送る" : key === "all" ? "全員に配布" : "個別に配布"}
               </Button>
             ))}
           </div>
@@ -98,18 +98,15 @@ export default function CoinGrant({ users, refresh }: {
                 </label>)}
             </div>
           </>}
-          {!self&&<>
-            <label><input type="checkbox" checked={gift} onChange={e=>setGift(e.target.checked)}/> プレゼントボックスに送る</label>
-            {gift&&<Input aria-label="運営メッセージ" placeholder="メッセージ（任意・120文字まで）" maxLength={120} value={note} onChange={e=>setNote(e.target.value)}/>}
-          </>}
-          <label>{self ? "追加するコイン数" : "1人あたりのコイン数"}（1〜100,000）
+          <Input aria-label="運営メッセージ" placeholder="メッセージ（任意・120文字まで）" maxLength={120} value={note} onChange={e=>setNote(e.target.value)}/>
+          <label>{self ? "送るコイン数" : "1人あたりのコイン数"}（1〜100,000）
             <Input type="text" inputMode="numeric" value={value} onChange={e => { if (/^\d{0,6}$/.test(e.target.value)) setValue(e.target.value); }} />
           </label>
           <Button type="button" disabled={!valid || busy} onClick={() => {
             setMessage("");
             const id = crypto.randomUUID();
-            setGrant(self ? { id, amount, target: "self" } : { id, amount, emails, gift, message:gift?note.trim():"" });
-          }}>{self ? "追加内容を確認" : `${emails.length}人への配布内容を確認`}</Button>
+            setGrant({ id, amount, gift: true, message: note.trim(), ...(self ? { target: "self" as const } : { emails }) });
+          }}>{self ? "送信内容を確認" : `${emails.length}人への配布内容を確認`}</Button>
         </>}
         {message && <div role="status">{message}</div>}
       </div>
