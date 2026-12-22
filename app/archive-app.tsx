@@ -277,13 +277,18 @@ function PublicPack({
 
 function PackCardCatalog({
   pack,
+  collection,
   onBack,
   onCardSelect,
 }: {
   pack: PackView;
+  collection: SharedCard[];
   onBack: () => void;
   onCardSelect: (card: SharedCard) => void;
 }) {
+  const ownedIds = new Set(
+    collection.filter((card) => (card.quantity ?? 1) > 0).map((card) => card.id),
+  );
   return (
     <section className="pack-catalog-page">
       <header className="pack-catalog-header">
@@ -295,14 +300,14 @@ function PackCardCatalog({
       <div className="pack-catalog-grid">
         {pack.cards.map((card, index) => (
           <div
-            className={`select-card ${pack.claimedCardId === card.id ? "is-selected" : ""}`}
+            className={`select-card ${ownedIds.has(card.id) ? "is-selected" : ""}`}
             key={card.id}
           >
             <i className="pack-card-number">
               {String(index + 1).padStart(2, "0")}
             </i>
             <CardTile card={card} onSelect={() => onCardSelect(card)} />
-            {pack.claimedCardId === card.id ? (
+            {ownedIds.has(card.id) ? (
               <span className="drawn-label">所持</span>
             ) : null}
           </div>
@@ -1400,6 +1405,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
           {viewingPack ? (
             <PackCardCatalog
               pack={viewingPack}
+              collection={dashboard.collection}
               onBack={() => setViewingPack(null)}
               onCardSelect={(card) => openCard(card, viewingPack.cards)}
             />

@@ -86,3 +86,29 @@ test("removes pack opening modal hacks and only fades the fixed overlay when clo
   assert.match(opening, /document\.body\.style\.overflow="hidden"/);
   assert.match(opening, /document\.body\.style\.overflow=previous/);
 });
+
+test("catalog marks all currently owned cards independently of the last draw", async () => {
+  const { default: ts } = await import("typescript");
+  const { default: React } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const source = app.match(/^function PackCardCatalog\([\s\S]*?^}\s*$/m)[0];
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 },
+  });
+  const Catalog = Function("React", "CardTile", "NativeBackButton", outputText + "\nreturn PackCardCatalog;")(
+    React, ({ card }) => card.id, () => null,
+  );
+  assert.match(app, /<PackCardCatalog\s+pack=\{viewingPack\}\s+collection=\{dashboard.collection\}/);
+  const cards = ["first", "traded", "last"].map(id => ({ id }));
+  const render = (collection, claimedCardId = "last") => renderToStaticMarkup(
+    React.createElement(Catalog, { pack: { cards, claimedCardId }, collection }),
+  );
+  const full = render(cards.map(card => ({ ...card, quantity: 1 })));
+  assert.equal(full.match(/class="drawn-label"/g)?.length, 3);
+  assert.equal(full.match(/is-selected/g)?.length, 3);
+  const partial = render([{ id: "traded", quantity: 2 }, { id: "last", quantity: 0 }]);
+  assert.equal(partial.match(/class="drawn-label"/g)?.length, 1);
+  assert.match(partial, /traded<span class="drawn-label">所持/);
+  assert.doesNotMatch(render([]), /drawn-label|is-selected/);
+  assert.match(render([{ id: "first", quantity: 1 }], null), /first<span class="drawn-label">所持/);
+});
