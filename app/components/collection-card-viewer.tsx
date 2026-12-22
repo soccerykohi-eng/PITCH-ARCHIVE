@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect,useRef,useState,type PointerEvent as ReactPointerEvent } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { createPortal } from "react-dom";
 import type { SharedCard } from "../types";
 import {useAppData} from "./app/app-data-provider";
@@ -57,8 +58,10 @@ export default function CollectionCardViewer({ card,cards,onChange,onClose }:Pro
           <button aria-expanded={more} onClick={()=>setMore(!more)}>詳細</button>
         </div>
         {more&&<p>{card.country} · {card.team} · {card.position}</p>}<h2>{card.name}</h2><p>{card.rarity} · {card.series}</p><span>{card.team || card.country} · {card.position}</span><strong>{dashboard.collection.some(c=>c.id===card.id)? "×"+(dashboard.collection.find(c=>c.id===card.id)?.quantity??1)+" 所有":"未所持"}</strong></div>
-      <nav className="collection-viewer-pager" aria-label="カードを移動"><button type="button" onClick={() => move(-1)} disabled={cards.length < 2} aria-label="前のカード">‹</button><span>{index+1} / {cards.length}</span><button type="button" onClick={() => move(1)} disabled={cards.length < 2} aria-label="次のカード">›</button></nav>
-      <div className="native-back-footer collection-viewer-actions"><NativeBackButton onClick={close}/></div>
+      <div className="native-back-footer collection-viewer-actions">
+        <NativeBackButton onClick={close}/>
+        {cards.length>1&&<nav className="collection-viewer-pager" aria-label="カードを移動"><button type="button" onClick={() => move(-1)} aria-label="前のカード"><ChevronLeft aria-hidden="true"/></button><span>{index+1} / {cards.length}</span><button type="button" onClick={() => move(1)} aria-label="次のカード"><ChevronRight aria-hidden="true"/></button></nav>}
+      </div>
     </div>
   </div>;
   return typeof document === "undefined" ? null : createPortal(viewer,document.body);

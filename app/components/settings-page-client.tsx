@@ -22,7 +22,7 @@ async function optimize(file: File) {
   return new File([blob], "profile.webp", { type: "image/webp", lastModified: Date.now() });
 }
 
-export default function SettingsPageClient() {
+export default function SettingsPageClient({backTo="/menu"}:{backTo?:"/home"|"/menu"}) {
   const router = useRouter();
   const {dashboard,refreshDashboard}=useAppData();
   const member=dashboard.session;
@@ -62,6 +62,6 @@ export default function SettingsPageClient() {
     </div></section>
     <section className="route-settings-section"><h2>アカウント</h2><div className="account-security-settings"><div><KeyRound /><span><strong>Googleアカウント</strong><small>{linked ? "連携済み" : "未連携"}</small></span></div>{linked ? <p>{email}</p> : member.role === "player" ? <a href="/api/auth/google/start?mode=link">Googleアカウントを連携</a> : <p>運営アカウントの連携は管理画面から行えます。</p>}</div><button className="settings-logout" type="button" disabled={busy} onClick={() => void logout()}>ログアウト</button></section>
     {notice ? <p className="route-notice" role="status">{notice}</p> : null}
-    <div className="native-back-footer route-back-footer"><NativeBackButton href="/menu"/></div>
+    <div className="native-back-footer route-back-footer"><NativeBackButton href={backTo}/></div>
   </main>;
 }

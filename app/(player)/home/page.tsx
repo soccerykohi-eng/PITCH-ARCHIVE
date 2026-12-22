@@ -30,7 +30,7 @@ export default function Home() {
   return (
     <main className="pa-home">
       <header>
-        <Link href="/settings">
+        <Link href="/settings?from=home">
           {s.avatarUrl ? <img src={s.avatarUrl} alt="" /> : <UserRound />}
           <b>{s.displayName}</b>
         </Link>

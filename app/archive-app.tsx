@@ -1351,7 +1351,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
       : dashboard.collection;
 
   return (
-    <main className={`network-shell ${socialSubpageOpen || viewingPack || selectedCard || claim ? "has-native-subpage" : ""}`}>
+    <main className={`network-shell ${socialSubpageOpen || viewingPack || selectedCard || claim || activeTab==="admin" ? "has-native-subpage" : ""}`}>
       <Tabs
         value={activeTab}
         className="network-tabs"
@@ -1662,6 +1662,9 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
         </TabsContent>
         {isAdmin ? (
           <TabsContent value="admin" className="network-page">
+            <div className="native-back-footer">
+              <NativeBackButton onClick={() => setActiveTab("menu")} ariaLabel="メニューに戻る" />
+            </div>
             <section className="admin-compact-header">
               <div>
                 <p className="section-kicker">ADMIN CONTROL</p>
