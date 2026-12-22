@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import CoinGrant from "./coin-grant";
 import NativeBackButton from "./components/native-back-button";
 import {
   AlertDialog,
@@ -1742,10 +1743,11 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                 <div className="admin-section-head">
                   <div>
                     <h3>参加者管理</h3>
-                    <p>承認・停止・プロフィール初期化</p>
+                    <p>承認・停止・プロフィール初期化・コイン配布</p>
                   </div>
                   <span>{pendingUsers.length} PENDING</span>
                 </div>
+                <CoinGrant users={playerUsers} refresh={refreshDashboard} />
                 <div className="admin-list-toolbar">
                   <Input
                     value={userSearch}

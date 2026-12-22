@@ -1,0 +1,54 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
+
+test("coin grants are authorized, atomic and idempotent", async () => {
+  const sql = new DatabaseSync(":memory:");
+  sql.exec(`CREATE TABLE users(email TEXT PRIMARY KEY,role TEXT,status TEXT,points INTEGER);
+    INSERT INTO users VALUES ('a','player','approved',10),('b','player','approved',0),
+      ('c','player','suspended',0),('d','admin','approved',0),('e','player','pending',0);
+    CREATE TABLE audit_logs(id TEXT PRIMARY KEY,actor_email TEXT,action TEXT,target_type TEXT,
+      target_id TEXT,detail TEXT,created_at INTEGER);`);
+  const db = {
+    prepare: query => ({ bind: (...args) => () => ({ results: sql.prepare(query).all(...args) }) }),
+    batch(statements) {
+      sql.exec("BEGIN");
+      try {
+        const result = statements.map(run => run());
+        sql.exec("COMMIT");
+        return result;
+      } catch (err) { sql.exec("ROLLBACK"); throw err; }
+    },
+  };
+  let admin = false;
+  const auth = () => admin ? { member: { email: "d" } } : { response: new Response(null, { status: 403 }) };
+  const source = readFileSync(new URL("../app/api/admin/coins/route.ts", import.meta.url), "utf8");
+  const post = Function("requireAdmin", "getRawDb",
+    stripTypeScriptTypes(source.replace(/^import .*$/gm, "").replace("export async", "async")) + "\nreturn POST;")(auth, () => db);
+  const id = crypto.randomUUID();
+  const send = (emails, amount = 100, key = id) => post(new Request("https://example.org/api/admin/coins", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: key, emails, amount }),
+  })).then(res => res.status);
+  const balances = () => sql.prepare("SELECT points FROM users ORDER BY email").all().map(p => p.points);
+  assert.equal(await send(["a"]), 403);
+  admin = true;
+  for (const n of [-1, 0, 1.5, "100", 100001]) assert.equal(await send(["a"], n), 400);
+  for (const list of [[], ["a","a"]]) assert.equal(await send(list), 400);
+  for (const email of ["c","d","e","missing"]) assert.equal(await send(["a", email]), 409);
+  assert.deepEqual(balances(), [10,0,0,0,0]);
+  assert.equal(await send(["a","b"]), 200);
+  assert.equal(await send(["b","a"]), 200);
+  assert.equal(await send(["a","b"], 200), 409);
+  assert.equal(await send(["a"]), 409);
+  assert.deepEqual(balances(), [110,100,0,0,0]);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM audit_logs").get().n, 1);
+  assert.equal(await send(["b"], 1, crypto.randomUUID()), 200);
+  assert.deepEqual(balances(), [110,101,0,0,0]);
+  sql.exec("CREATE TRIGGER fail BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'audit failed'); END;");
+  await assert.rejects(send(["a"], 1, crypto.randomUUID()), /audit failed/);
+  assert.deepEqual(balances(), [110,101,0,0,0]);
+  sql.close();
+});
