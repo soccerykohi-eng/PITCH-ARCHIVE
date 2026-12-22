@@ -13,6 +13,7 @@ test("presents packs with focused Japanese opening states", () => {
   assert.match(app, /収録カードを見る/);
   assert.match(app, /<h1>パック<\/h1>/);
   const screen = app.slice(app.indexOf('<section className="packs-heading">'), app.indexOf('<TabsContent value="collection"'));
+  assert.match(screen, /公開中 \{publishedPacks\.length\}件/);
   assert.match(screen, /publishedPacks\.map/);
   assert.match(screen, /公開中のパックはありません/);
   assert.doesNotMatch(screen, /archivedPacks|過去パック|TabsTrigger|pack-view-switch/);

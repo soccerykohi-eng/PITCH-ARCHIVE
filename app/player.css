@@ -507,3 +507,27 @@ dialog.pa-box:not([open]) {
     width: min(65vw, 26dvh);
   }
 }
+
+.packs-heading {
+  gap: 8px;
+}
+.pack-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.pack-title-row h1 {
+  white-space: nowrap;
+}
+.published-pack-count {
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: var(--pa-surface-3);
+  color: var(--pa-text-1);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+}

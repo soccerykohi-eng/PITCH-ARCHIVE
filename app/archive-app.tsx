@@ -1370,7 +1370,12 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
               <section className="packs-heading">
                 <div>
                   <p className="section-kicker">BOOSTER RELEASES</p>
-                  <h1>パック</h1>
+                  <div className="pack-title-row">
+                    <h1>パック</h1>
+                    <span className="published-pack-count" role="status">
+                      公開中 {publishedPacks.length}件
+                    </span>
+                  </div>
                 </div>
                 <span className="pack-balance" aria-label={`所持コイン ${dashboard.session.points}`}>
                   <Coins aria-hidden="true" />
