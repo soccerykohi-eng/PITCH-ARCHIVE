@@ -11,17 +11,22 @@ test("presents packs with focused Japanese opening states", () => {
   assert.match(app, /firstOpen \? "初回無料" : "1回 100 COINS"/);
   assert.match(app, /firstOpen \? "無料でパックを開ける" : "100コインでパックを開ける"/);
   assert.match(app, /収録カードを見る/);
-  assert.match(app, /<h1>\{packView === "active" \? "パック" : "過去パック"\}<\/h1>/);
+  assert.match(app, /<h1>パック<\/h1>/);
+  const screen = app.slice(app.indexOf('<section className="packs-heading">'), app.indexOf('<TabsContent value="collection"'));
+  assert.match(screen, /publishedPacks\.map/);
+  assert.match(screen, /公開中のパックはありません/);
+  assert.doesNotMatch(screen, /archivedPacks|過去パック|TabsTrigger|pack-view-switch/);
+  assert.doesNotMatch(css, /past-pack-list|is-past-pack-view|pack-view-switch/);
   assert.match(app, /className="pack-balance"/);
   assert.match(app, /dashboard\.session\.points\.toLocaleString\("ja-JP"\)/);
   assert.match(css, /packs-heading>\.pack-balance/);
 });
 
 test("fits the active mobile pack screen to the usable viewport", () => {
-  assert.match(css, /network-shell:has\(\.network-page:not\(\.is-past-pack-view\) \.packs-heading\)/);
+  assert.match(css, /network-shell:has\(\.network-page \.packs-heading\)/);
   assert.match(css, /height:100dvh;min-height:100svh;overflow:hidden/);
   assert.match(css, /padding-bottom:calc\(84px \+ env\(safe-area-inset-bottom\)\)/);
-  assert.match(css, /pack-view-content\[data-state="active"\][\s\S]*?flex:1/);
+  assert.match(css, /pack-view-content[\s\S]*?flex:1/);
   assert.match(css, /pack-showcase[\s\S]*?flex:1 1 auto/);
   assert.match(css, /featured-pack-actions[\s\S]*?grid-template-columns:1\.25fr 1fr/);
 });

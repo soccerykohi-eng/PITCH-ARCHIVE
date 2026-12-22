@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -904,7 +904,7 @@ function AdminPack({
             <p className="section-kicker">SCHEDULE RELEASE</p>
             <DialogTitle>公開を予約</DialogTitle>
             <DialogDescription>
-              指定した日時に自動公開し、終了日時に過去パックへ移動します。
+              指定した日時に自動公開し、終了日時にパック画面から非表示になります。
             </DialogDescription>
           </DialogHeader>
           <div className="pack-create-form schedule-form">
@@ -1049,7 +1049,6 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
   const [creatingPack, setCreatingPack] = useState(false);
   const [claim, setClaim] = useState<PackView | null>(null);
   const [viewingPack, setViewingPack] = useState<PackView | null>(null);
-  const [packView, setPackView] = useState<"active" | "past">("active");
   const [selectedCardScope, setSelectedCardScope] = useState<SharedCard[]>([]);
   const [selectedCard, setSelectedCard] = useState<SharedCard | null>(null);
   const [book,setBook]=useState(false);
@@ -1358,7 +1357,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
       >
         <TabsContent
           value="packs"
-          className={`network-page ${packView === "past" && !viewingPack ? "is-past-pack-view" : ""}`}
+          className="network-page"
         >
           {viewingPack ? (
             <PackCardCatalog
@@ -1370,12 +1369,8 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
             <>
               <section className="packs-heading">
                 <div>
-                  <p className="section-kicker">
-                    {packView === "active"
-                      ? "BOOSTER RELEASES"
-                      : "PAST RELEASES"}
-                  </p>
-                  <h1>{packView === "active" ? "パック" : "過去パック"}</h1>
+                  <p className="section-kicker">BOOSTER RELEASES</p>
+                  <h1>パック</h1>
                 </div>
                 <span className="pack-balance" aria-label={`所持コイン ${dashboard.session.points}`}>
                   <Coins aria-hidden="true" />
@@ -1383,98 +1378,40 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                   <small>COINS</small>
                 </span>
               </section>
-              <Tabs
-                value={packView}
-                onValueChange={(value) =>
-                  setPackView(value as "active" | "past")
-                }
-                className="pack-view-tabs"
-              >
-                <TabsList
-                  className="pack-view-switch"
-                  aria-label="パックの表示を切り替え"
-                >
-                  <TabsTrigger value="active">
-                    開催中<span>{publishedPacks.length}</span>
-                  </TabsTrigger>
-                  <TabsTrigger value="past">
-                    過去<span>{archivedPacks.length}</span>
-                  </TabsTrigger>
-                </TabsList>
-                <TabsContent value="active" className="pack-view-content">
-                  <h2 className="pack-section-title">現在のパック</h2>
-                  {publishedPacks.length ? (
-                    <div className="featured-pack-rail">
-                      {publishedPacks.map((pack) => (
-                        <PublicPack
+              <section className="pack-view-content">
+                <h2 className="pack-section-title">現在のパック</h2>
+                {publishedPacks.length ? (
+                  <div className="featured-pack-rail">
+                    {publishedPacks.map((pack) => (
+                      <PublicPack
+                        key={pack.id}
+                        pack={pack}
+                        onOpen={() => setClaim(pack)}
+                        onViewCards={() => openPackCatalog(pack)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="network-empty pack-empty">
+                    <PackageOpen size={30} />
+                    <strong>公開中のパックはありません</strong>
+                    <p>新しいパックが公開されると、ここに表示されます。</p>
+                  </div>
+                )}
+                {publishedPacks.length > 1 ? (
+                  <div className="rail-hint">
+                    <span>横にスワイプしてパックを選択</span>
+                    <div>
+                      {publishedPacks.map((pack, index) => (
+                        <i
                           key={pack.id}
-                          pack={pack}
-                          onOpen={() => setClaim(pack)}
-                          onViewCards={() => openPackCatalog(pack)}
+                          className={index === 0 ? "is-active" : ""}
                         />
                       ))}
                     </div>
-                  ) : (
-                    <div className="network-empty pack-empty">
-                      <PackageOpen size={30} />
-                      <strong>公開中のリリースはありません</strong>
-                      <p>新しいパックが公開されると、ここに表示されます。</p>
-                    </div>
-                  )}
-                  {publishedPacks.length > 1 ? (
-                    <div className="rail-hint">
-                      <span>横にスワイプしてパックを選択</span>
-                      <div>
-                        {publishedPacks.map((pack, index) => (
-                          <i
-                            key={pack.id}
-                            className={index === 0 ? "is-active" : ""}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-                </TabsContent>
-                <TabsContent value="past" className="pack-view-content">
-                  {archivedPacks.length ? (
-                    <section
-                      className="past-packs"
-                      aria-label="公開終了したパック"
-                    >
-                      <div className="past-pack-list">
-                        {archivedPacks.map((pack) => (
-                          <button
-                            type="button"
-                            key={pack.id}
-                            aria-label={`${pack.name}の収録カードを見る`}
-                            onClick={() => openPackCatalog(pack)}
-                          >
-                            <div>
-                              <strong>{pack.name}</strong>
-                              <small>
-                                {pack.cards.length} CARDS
-                                {pack.endAt
-                                  ? ` · ${new Date(pack.endAt).toLocaleDateString("ja-JP")}`
-                                  : ""}
-                              </small>
-                            </div>
-                            <span>
-                              <b>カードを見る</b>
-                              <ChevronRight />
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </section>
-                  ) : (
-                    <div className="network-empty pack-empty">
-                      <PackageOpen size={30} />
-                      <strong>過去パックはありません</strong>
-                      <p>公開が終了したパックがここに表示されます。</p>
-                    </div>
-                  )}
-                </TabsContent>
-              </Tabs>
+                  </div>
+                ) : null}
+              </section>
             </>
           )}
         </TabsContent>
