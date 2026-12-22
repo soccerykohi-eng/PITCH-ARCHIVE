@@ -58,64 +58,23 @@
 }
 .collection-viewer .collection-viewer-art {
   touch-action: none;
-  perspective: 950px;
 }
-.pa-foil {
+.collection-viewer-image {
   position: relative;
   border-radius: 16px;
   transition: transform 0.16s;
-  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   width: min(73vw, 33dvh, 338px);
   aspect-ratio: 5/7;
 }
-.collection-viewer-art .pa-foil img {
+.collection-viewer-art .collection-viewer-image img {
   height: 100%;
   width: 100%;
   max-height: none;
   animation: none;
 }
-.pa-foil.zoom {
+.collection-viewer-image.zoom {
   transform: scale(1.28);
   z-index: 2;
-}
-.pa-foil.RARE {
-  --glint: #d9edff99;
-}
-.pa-foil.ELITE {
-  --glint: #c89affbb;
-}
-.pa-foil.ICON {
-  --glint: #ffde7ecc;
-  box-shadow: 0 0 32px #dcaa433b;
-}
-.pa-foil:is(.RARE, .ELITE, .ICON)::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  mix-blend-mode: screen;
-  background:
-    radial-gradient(
-      circle at var(--x, 16%) var(--y, 12%),
-      var(--glint),
-      transparent 42%
-    ),
-    linear-gradient(125deg, transparent 30%, #ffffff24, transparent 58%);
-  pointer-events: none;
-}
-.pa-foil.ICON:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background:
-    linear-gradient(125deg, #fdf66829, #00ffc31a, #cc52ff26, transparent),
-    radial-gradient(#fff9 1px, transparent 1px) 0 0/23px 27px;
-  mask-image: radial-gradient(
-    at var(--x, 16%) var(--y, 12%),
-    black,
-    transparent 64%
-  );
 }
 .pa-actions {
   display: flex;
@@ -143,15 +102,8 @@
   background: var(--pa-accent);
 }
 @media (prefers-reduced-motion: reduce) {
-  .pa-foil:not(.zoom) {
-    transform: none;
-  }
-  .pa-foil {
+  .collection-viewer-image {
     transition: none;
-  }
-  .pa-foil:after,
-  .pa-foil:before {
-    display: none;
   }
 }
 .pa-home,
@@ -484,9 +436,6 @@ dialog.pa-box:not([open]) {
   color: #cfd6cd;
   font-weight: 600;
 }
-.pa-foil:not(.CORE, .RARE, .ELITE, .ICON, .zoom) {
-  transform: none;
-}
 .pa-book > .pa-actions:first-child {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -503,7 +452,7 @@ dialog.pa-box:not([open]) {
     padding-bottom: var(--action-space);
     gap: 5px;
   }
-  .pa-foil {
+  .collection-viewer-image {
     width: min(65vw, 26dvh);
   }
 }

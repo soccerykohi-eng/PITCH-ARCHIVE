@@ -39,3 +39,12 @@ test("uses a native portal viewer with filtered paging, swipe, fade close, and s
   assert.match(css,/\.collection-viewer\.is-closing \{ opacity:0;pointer-events:none; \}/);
   assert.match(css,/padding:calc\(env\(safe-area-inset-top\)/);
 });
+
+test("card viewer keeps favorites and zoom without foil or expandable details", async () => {
+  const styles = await readFile(new URL("../app/player.css", import.meta.url), "utf8");
+  assert.doesNotMatch(viewer, /光沢|>詳細<|pitch:foil|setMore|onPointerMove|pa-foil/);
+  assert.doesNotMatch(styles, /pa-foil|--glint/);
+  assert.match(viewer, /お気に入り/);
+  assert.match(viewer, /setZoom\(v=>!v\)/);
+  assert.match(styles, /\.collection-viewer-image\.zoom/);
+});
