@@ -3,7 +3,7 @@ import { Gift, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useAppData } from "./app/app-data-provider";
 
-export default function GiftBox() {
+export default function GiftBox({ showLabel = false }: { showLabel?: boolean }) {
   const { dashboard, refreshDashboard, refreshing } = useAppData();
   const gifts = dashboard.gifts ?? [];
   const pending = gifts.filter((g) => !g.claimed);
@@ -46,7 +46,8 @@ export default function GiftBox() {
         }}
       >
         <Gift size={19} />
-        {pending.length || null}
+        {showLabel && "プレゼント"}
+        {pending.length ? (showLabel ? <b>{pending.length}</b> : pending.length) : null}
       </button>
       <dialog ref={box} className="pa-box" aria-label="プレゼントボックス">
         <div className="pa-line">
