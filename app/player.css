@@ -531,3 +531,56 @@ dialog.pa-box:not([open]) {
   line-height: 1.2;
   white-space: nowrap;
 }
+
+.player-scroll {
+  display: contents;
+}
+
+@media (max-width: 767px) {
+  /* Keep the document stationary during iOS overscroll. The bar occupies its
+     own row, including the home indicator inset, even when the viewport resizes. */
+  html:has(.player-app-shell),
+  body:has(.player-app-shell) {
+    overflow: hidden;
+    overscroll-behavior-y: none;
+  }
+  .player-app-shell {
+    position: fixed;
+    inset: 0;
+    min-height: 0;
+    height: 100dvh;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .player-app-shell > .player-scroll {
+    display: block;
+    grid-row: 1;
+    min-height: 0;
+    overflow: hidden auto;
+    overscroll-behavior-y: contain;
+  }
+  .player-app-shell > .app-bottom-navigation {
+    grid-row: 2;
+    position: static;
+    margin: 0;
+    background: var(--pa-surface-1) !important;
+  }
+  .player-scroll > .network-shell,
+  .player-scroll > .pa-home {
+    min-height: 100%;
+    padding-bottom: 22px;
+  }
+  .player-scroll > .network-shell:has(.packs-heading) {
+    height: 100%;
+    min-height: 0;
+    padding-bottom: 0;
+  }
+  .player-scroll > .network-shell.has-native-subpage {
+    padding-bottom: var(--action-space);
+  }
+  body:has(.collection-viewer, .pack-opening-overlay, dialog[open], [role="dialog"][data-state="open"]) .player-scroll {
+    overflow-y: hidden;
+  }
+}

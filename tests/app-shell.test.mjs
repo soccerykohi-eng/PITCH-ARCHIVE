@@ -64,3 +64,14 @@ test("keeps the four player routes, persistent shell, PWA setup, and current adm
   assert.match(css, /@media \(orientation:landscape\) and \(hover:none\) and \(pointer:coarse\)/);
   assert.match(css, /端末を縦向きにしてください|portrait-orientation-guard/);
 });
+
+test("keeps the phone tab bar in a separate row outside the scrolling content", async () => {
+  const player = await readFile(new URL("../app/player.css", import.meta.url), "utf8");
+  const provider = await readFile(new URL("../app/components/app/app-data-provider.tsx", import.meta.url), "utf8");
+  assert.match(playerLayout, /<BottomNavigation \/>\s*<div className="player-scroll">\{children\}<\/div>/);
+  assert.match(player, /grid-template-rows: minmax\(0, 1fr\) auto/);
+  assert.match(player, /\.player-app-shell > \.player-scroll\s*\{[^}]*overflow: hidden auto/);
+  assert.match(player, /\.player-app-shell > \.app-bottom-navigation\s*\{[^}]*grid-row: 2;[^}]*position: static/);
+  assert.match(provider, /scrollSurface\(\)\.scrollTo/);
+  assert.match(provider, /surface\.scrollTop/);
+});

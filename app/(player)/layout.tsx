@@ -10,5 +10,10 @@ export default async function PlayerLayout({ children }: { children: React.React
   const member = await getOrCreateMember();
   if (!member) return <AccountGateway google="" />;
   const dashboard=await getDashboardData(member);
-  return <AppDataProvider initialDashboard={dashboard}><div className="player-app-shell"><BottomNavigation />{children}</div></AppDataProvider>;
+  return <AppDataProvider initialDashboard={dashboard}>
+    <div className="player-app-shell">
+      <BottomNavigation />
+      <div className="player-scroll">{children}</div>
+    </div>
+  </AppDataProvider>;
 }
