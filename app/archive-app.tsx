@@ -57,6 +57,7 @@ import SocialPanel from "./social-panel";
 import AdminOperations from "./admin-operations";
 import AdminCardLibrary, { type CatalogCard } from "./admin-card-library";
 import PackOpeningExperience from "./components/pack-opening-experience";
+import CardBook from "./components/card-book";
 import CollectionCardViewer from "./components/collection-card-viewer";
 import { useAppData } from "./components/app/app-data-provider";
 import type { DashboardUser } from "./dashboard-types";
@@ -1051,6 +1052,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
   const [packView, setPackView] = useState<"active" | "past">("active");
   const [selectedCardScope, setSelectedCardScope] = useState<SharedCard[]>([]);
   const [selectedCard, setSelectedCard] = useState<SharedCard | null>(null);
+  const [book,setBook]=useState(false);
   const [collectionSearch, setCollectionSearch] = useState("");
   const [rarityFilter, setRarityFilter] = useState("ALL");
   const [seriesFilter, setSeriesFilter] = useState("ALL");
@@ -1486,7 +1488,8 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
               </p>
             </div>
           </section>
-          {dashboard.collection.length ? (
+          <div className="pa-actions pa-switch"><button aria-pressed={!book} onClick={()=>setBook(false)}>所持カード</button><button aria-pressed={book} onClick={()=>setBook(true)}>カード図鑑</button></div>
+          {book ? <CardBook open={openCard}/> : dashboard.collection.length ? (
             <>
               <div className="collection-tools">
                 <label className="collection-search">

@@ -29,7 +29,7 @@ export async function getPacksForUser(email:string,includeDrafts=false):Promise<
 }
 
 export async function getCollection(email:string):Promise<SharedCard[]> {
-  const rows=await getRawDb().prepare(`SELECT c.id,c.name,c.position,c.country,c.team,c.rarity,c.series,c.image_key AS imageKey,col.quantity
+  const rows=await getRawDb().prepare(`SELECT c.id,c.name,c.position,c.country,c.team,c.rarity,c.series,c.image_key AS imageKey,col.quantity,col.acquired_at AS acquiredAt
     FROM cards c JOIN collection col ON col.card_id=c.id WHERE col.user_email=? ORDER BY col.acquired_at DESC`).bind(email).all<CardRow>();
   return rows.results.map((card) => ({ ...card,imageUrl:imageUrl(card) }));
 }

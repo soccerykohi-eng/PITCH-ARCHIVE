@@ -10,6 +10,7 @@ export type SharedCard = {
   series:string;
   imageUrl:string;
   quantity?:number;
+  acquiredAt?:number;
 };
 
 export type PackView = {
