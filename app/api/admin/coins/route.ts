@@ -7,7 +7,11 @@ export async function POST(request: Request) {
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json")
     return Response.json({ error: "JSONで送信してください" }, { status: 415 });
 
-  const { id, amount, emails } = (await request.json().catch(() => null)) ?? {};
+  const { id, amount, emails: requested, target = "players" } = (await request.json().catch(() => null)) ?? {};
+  const self = target === "self";
+  if ((!self && target !== "players") || (self && requested !== undefined))
+    return Response.json({ error: "配布先が正しくありません" }, { status: 400 });
+  const emails = self ? [member.email] : requested;
   if (typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id) ||
       !Number.isInteger(amount) || amount < 1 || amount > 100000 ||
       !Array.isArray(emails) || !emails.length ||
@@ -18,8 +22,10 @@ export async function POST(request: Request) {
   const db = getRawDb();
   const key = "coins:" + id;
   const recipients = JSON.stringify(emails.sort());
-  const detail = JSON.stringify({ amount, emails });
-  const eligible = "role='player' AND status='approved' AND email IN (SELECT value FROM json_each(?))";
+  const detail = JSON.stringify({ amount, emails, ...(self ? { target } : {}) });
+  const eligible = self
+    ? "role='admin' AND status='approved' AND email=json_extract(?, '$[0]')"
+    : "role='player' AND status='approved' AND email IN (SELECT value FROM json_each(?))";
   // D1 executes the batch in one transaction. Only a new request with a
   // fully eligible recipient list may credit balances and record a receipt.
   const [, , receipt] = await db.batch([
@@ -28,10 +34,10 @@ export async function POST(request: Request) {
       AND NOT EXISTS (SELECT 1 FROM audit_logs WHERE id=?)`)
       .bind(amount, recipients, recipients, emails.length, key),
     db.prepare(`INSERT INTO audit_logs (id,actor_email,action,target_type,target_id,detail,created_at)
-      SELECT ?,?,'coins.grant','players',?,?,?
+      SELECT ?,?,'coins.grant',?,?,?,?
       WHERE (SELECT count(*) FROM users WHERE ${eligible})=?
       ON CONFLICT(id) DO NOTHING`)
-      .bind(key, member.email, id, detail, Date.now(), recipients, emails.length),
+      .bind(key, member.email, target, id, detail, Date.now(), recipients, emails.length),
     db.prepare("SELECT actor_email,detail FROM audit_logs WHERE id=?").bind(key),
   ]);
   const row = receipt.results[0];
