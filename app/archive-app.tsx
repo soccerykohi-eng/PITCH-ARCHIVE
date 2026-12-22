@@ -39,6 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Coins,
@@ -53,6 +54,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import type { PackView, SharedCard } from "./types";
+import { FriendCode, MenuShortcuts } from "./components/menu-shortcuts";
 import SocialPanel from "./social-panel";
 import AdminOperations from "./admin-operations";
 import AdminCardLibrary, { type CatalogCard } from "./admin-card-library";
@@ -327,28 +329,38 @@ function DailyBonus({ onChanged,onNotice }: {
   };
   const [daily, setDaily] = useState<LoginBonus | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
-    const dailyResponse = await fetch("/api/login-bonus", { cache: "no-store" });
-    if (dailyResponse.ok) setDaily(await dailyResponse.json());
+    setFailed(false);
+    try {
+      const res = await fetch("/api/login-bonus", { cache: "no-store" });
+      if (!res.ok) throw Error();
+      setDaily(await res.json() as LoginBonus);
+    } catch { setFailed(true); }
   }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useEffect(() => { void load(); }, [load]);
+
   async function claim() {
+    if (!daily?.available || busy) return;
     setBusy(true);
-    const response = await fetch("/api/login-bonus", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "claim" }),
-    });
-    const data = await response.json();
-    setBusy(false);
-    if (!response.ok)
-      return onNotice(data.error ?? "報酬を受け取れませんでした");
-    onNotice(`${data.reward}コインを受け取りました`);
-    void load();
-    onChanged();
+    try {
+      const res = await fetch("/api/login-bonus", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "claim" }),
+      });
+      const data = await res.json() as {reward:number;error?:string};
+      onNotice(res.ok ? `${data.reward}コインを受け取りました` : data.error ?? "受け取れませんでした");
+    } catch {
+      onNotice("通信に失敗しました。受取状況を確認してください");
+    } finally {
+      await load();
+      onChanged();
+      setBusy(false);
+    }
   }
+  if (failed) return <button className="menu-reload" onClick={() => void load()}>ログインボーナスを再読み込み</button>;
+  if (!daily) return <div className="menu-loading" role="status">ログインボーナスを確認中…</div>;
   return (
     <section className="daily-bonus-panel">
       <div className="login-bonus-card">
@@ -365,13 +377,23 @@ function DailyBonus({ onChanged,onNotice }: {
           </div>
           <small>毎日 0:00 更新</small>
         </header>
-        <strong className="login-bonus-reward">{daily?.reward ?? 30} COINS</strong>
-        <Button disabled={!daily?.available || busy} onClick={() => void claim()}>
-          {daily?.claimed ? "受取済み" : "受け取る"}
+        <strong className="login-bonus-reward"><Coins size={22}/>＋{daily.reward}<small>COINS</small></strong>
+        <Button disabled={!daily.available || busy} onClick={() => void claim()}>
+          {busy ? "確認中…" : daily.claimed ? "受取済み" : "受け取る"}
         </Button>
+        <div className="bonus-week" aria-label="7日間の受取状況">
+          {Array.from({length:7}, (_, i) => {
+            const day = i + 1;
+            const done = day <= daily.streak;
+            return <span key={day} data-done={done} aria-current={day === daily.streakDay ? "date" : undefined}
+              aria-label={`${day}日目${done ? " 受取済み" : ""}`}>
+              {done ? <Check size={16} aria-hidden="true"/> : day}
+            </span>;
+          })}
+        </div>
         <div className="login-bonus-streak">
-          <strong>連続ログイン {daily?.streakDay ?? 1}日目</strong>
-          <small>7日目 {daily?.nextStreakReward ?? 100} COINS</small>
+          <strong>連続ログイン {daily.streakDay}日目</strong>
+          <small>7日目 {daily.nextStreakReward} COINS</small>
         </div>
       </div>
     </section>
@@ -1075,6 +1097,12 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
   const [adminGoogleLinked, setAdminGoogleLinked] = useState<boolean | null>(null);
   const [managedUser, setManagedUser] = useState<UserView | null>(null);
   const [activeTab, setActiveTab] = useState<string>(routeTab);
+  function openAdmin(view: typeof adminView) {
+    setAdminView(view);
+    setActiveTab("admin");
+    document.querySelector(".player-app-shell > .player-scroll")?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+  }
   const [activeRouteTab, setActiveRouteTab] = useState(routeTab);
   const [socialSubpageOpen, setSocialSubpageOpen] = useState(false);
   if (activeRouteTab !== routeTab) {
@@ -1527,21 +1555,23 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
         </TabsContent>
         <TabsContent value="menu" className="network-page">
           <section className="menu-page"><h1 className="root-page-title">メニュー</h1>
-            <button type="button" className="menu-profile" onClick={() => router.push("/settings")}>
-              {dashboard.session.avatarUrl ? (
-                <img src={dashboard.session.avatarUrl} alt="" />
-              ) : (
-                <span>{dashboard.session.displayName.slice(0, 1)}</span>
-              )}
-              <div>
-                <small>
-                  {isAdmin ? "ADMINISTRATOR" : "PITCH ARCHIVE MEMBER"}
-                </small>
-                <h2>{dashboard.session.displayName}</h2>
-                <p>{totalCardCount} cards · {dashboard.session.points} coins</p>
-              </div>
-              <ChevronRight aria-hidden="true" />
-            </button>
+            <div className="member-pass">
+              <button type="button" className="menu-profile" aria-label="プロフィールを編集" onClick={() => router.push("/settings")}>
+                {dashboard.session.avatarUrl ? <img src={dashboard.session.avatarUrl} alt=""/> : <span>{dashboard.session.displayName.slice(0, 1)}</span>}
+                <div>
+                  <small>{isAdmin ? "PA / ADMIN" : "PA / MEMBER"}</small>
+                  <h2>{dashboard.session.displayName}</h2>
+                </div>
+                <ChevronRight aria-hidden="true"/>
+              </button>
+              <dl>
+                <div><dt>所持コイン</dt><dd>{dashboard.session.points.toLocaleString("ja-JP")}</dd></div>
+                <div><dt>カード種類</dt><dd>{dashboard.collection.length.toLocaleString("ja-JP")}</dd></div>
+                <div><dt>合計枚数</dt><dd>{totalCardCount.toLocaleString("ja-JP")}</dd></div>
+              </dl>
+              <FriendCode notify={setNotice}/>
+            </div>
+            <MenuShortcuts/>
             <p className="menu-section-label">今日</p><DailyBonus
               onChanged={() => void load()}
               onNotice={setNotice}
@@ -1587,7 +1617,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                 <button
                   type="button"
                   className="admin-menu-link"
-                  onClick={() => setActiveTab("admin")}
+                  onClick={() => openAdmin(adminView)}
                 >
                   <ShieldCheck />
                   <span>
@@ -1597,6 +1627,10 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                   {pendingUsers.length ? <b>{pendingUsers.length}</b> : null}
                   <ChevronRight />
                 </button>
+              </div>
+              <div className="menu-admin-shortcuts">
+                <button onClick={() => openAdmin("packs")}><PackageOpen size={17}/>パック管理</button>
+                <button onClick={() => openAdmin("players")}><UsersRound size={17}/>参加者・配布</button>
               </div>
             </> : null}
             <p className="menu-section-label">その他</p><div className="menu-list"><a href="/privacy"><FileText aria-hidden="true" /><span><strong>プライバシーポリシー</strong></span><ChevronRight aria-hidden="true" /></a></div>

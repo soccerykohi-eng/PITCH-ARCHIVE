@@ -19,3 +19,14 @@ test("orders the mobile menu like a native account hub",() => {
   assert.match(css,/\.menu-page>\.root-page-title\{margin-bottom:4px\}/);
   assert.match(css,/\.menu-page>\.menu-profile\{width:100%;grid-template-columns:68px/);
 });
+
+test("menu shows the member ID, social shortcuts and seven bonus days", async () => {
+  const shortcuts = await readFile(new URL("../app/components/menu-shortcuts.tsx", import.meta.url), "utf8");
+  assert.match(app, /<FriendCode notify=\{setNotice\}/);
+  assert.match(shortcuts, /navigator\.clipboard\.writeText\(code\)/);
+  assert.match(shortcuts, /href="\/friends\/requests"/);
+  assert.match(shortcuts, /href="\/friends\/trades"/);
+  assert.match(shortcuts, /<GiftBox showLabel/);
+  assert.match(app, /Array\.from\(\{length:\s*7\}/);
+  assert.match(app, /day <= daily\.streak/);
+});

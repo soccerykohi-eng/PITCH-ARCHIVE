@@ -41,10 +41,13 @@ async function cardById(id:string) {
   return row ? { ...row,imageUrl:imageUrl(row) } : null;
 }
 
-export async function GET() {
+export async function GET(request:Request) {
   const { member,response }=await requireApprovedMember();
   if (!member || response) return response;
   const db=getRawDb();
+  if (new URL(request.url).searchParams.get("view") === "id") {
+    return Response.json({ownFriendId:await ensureFriendId(db,member.email)}, {headers:{"Cache-Control":"private, no-store"}});
+  }
   const [ownFriendId,friendshipsResult,tradesResult]=await Promise.all([
     ensureFriendId(db,member.email),
     db.prepare(`SELECT user_a_email AS userAEmail,user_b_email AS userBEmail,requested_by AS requestedBy,status FROM friendships WHERE user_a_email=? OR user_b_email=? ORDER BY updated_at DESC`).bind(member.email,member.email).all<FriendshipRow>(),
