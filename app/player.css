@@ -683,7 +683,7 @@ dialog.pa-box:not([open]) {
   gap: 8px;
   margin-top: 12px;
 }
-.menu-admin-shortcuts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.menu-admin-shortcuts button { flex-direction: column; padding: 8px 0; }
 .menu-shortcuts > :is(a,button), .menu-admin-shortcuts button,
 .menu-reload, .menu-loading {
   position: relative;
@@ -828,3 +828,22 @@ dialog.pa-box:not([open]) {
 .network-page .admin-pack-actions button { font-size:11px; min-height:42px; padding:0 4px; }
 .network-page .admin-compact-panel:has(.admin-pack-controls)>.admin-compact-title>button:after { font-size:11px; }
 .network-page .admin-compact-panel:has(.admin-pack-controls)>.admin-compact-title>div>p:after { font-size:11px; }
+.network-page .admin-view-nav button:last-child { font-size:clamp(10px,3vw,12px); white-space:nowrap; }
+.ops-history { border:1px solid #ffffff17; background:#141713; border-radius:16px; padding:0 16px; }
+.ops-history summary { padding:16px 0; cursor:pointer; font-size:14px; font-weight:750; }
+.ops-history[open] { padding-bottom:16px; }
+.network-page .coin-grant { padding:clamp(12px,4vw,20px); }
+.coin-grant h3 { font-size:20px; margin:0 0 16px; font-weight:800; }
+.coin-grant-form { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; font-size:14px; overflow-wrap:anywhere; }
+.coin-grant-form [role=group] { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+.coin-grant-form button { min-height:44px; border-radius:12px; font-size:14px; }
+.coin-grant-form [role=group] button { padding:0 2px; font-size:clamp(11px,3.2vw,14px); }
+.coin-grant-form button[aria-pressed=true], .coin-grant-form > button:first-of-type { background:var(--pa-accent); color:#151812; font-weight:800; }
+.coin-grant-form input:not([type=checkbox]) { width:100%; height:46px; font-size:16px; }
+.coin-grant-form label input[inputmode] { margin-top:8px; }
+.coin-grant-form input[type=checkbox] { width:18px; height:18px; vertical-align:middle; margin-right:4px; accent-color:var(--pa-accent); }
+.coin-grant-form small { color:#b1bbab; }
+.ops-history .admin-operations { margin-top:0; }
+.coin-grant-form [role=group] button { transition:none; }
+.coin-grant-form [aria-pressed=false] { background:#1c201a; border:1px solid #ffffff21; color:#d5dacf; }
+.coin-grant-form input:not([type=checkbox]) { border:1px solid #ffffff35; border-radius:10px; background:#0c0e0c; }

@@ -58,7 +58,6 @@ import {
 import type { PackView, SharedCard } from "./types";
 import { FriendCode, MenuShortcuts } from "./components/menu-shortcuts";
 import SocialPanel from "./social-panel";
-import AdminOperations from "./admin-operations";
 import AdminCardLibrary, { type CatalogCard } from "./admin-card-library";
 import PackOpeningExperience from "./components/pack-opening-experience";
 import CardBook from "./components/card-book";
@@ -1094,7 +1093,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
   const [adminPackSearch, setAdminPackSearch] = useState("");
   const [adminPackPage, setAdminPackPage] = useState(1);
   const [adminView, setAdminView] = useState<
-    "overview" | "players" | "packs" | "cards" | "operations"
+    "overview" | "players" | "packs" | "cards" | "coins"
   >("packs");
   const [googleLinked, setGoogleLinked] = useState<boolean | null>(null);
   const [adminGoogleLinked, setAdminGoogleLinked] = useState<boolean | null>(null);
@@ -1641,7 +1640,8 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
               </div>
               <div className="menu-admin-shortcuts">
                 <button onClick={() => openAdmin("packs")}><PackageOpen size={17}/>パック管理</button>
-                <button onClick={() => openAdmin("players")}><UsersRound size={17}/>参加者・配布</button>
+                <button onClick={() => openAdmin("players")}><UsersRound size={17}/>参加者管理</button>
+                <button onClick={() => openAdmin("coins")}><Coins size={17}/>コイン配布</button>
               </div>
             </> : null}
             <p className="menu-section-label">その他</p><div className="menu-list"><a href="/privacy"><FileText aria-hidden="true" /><span><strong>プライバシーポリシー</strong></span><ChevronRight aria-hidden="true" /></a></div>
@@ -1667,7 +1667,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                 ["packs", "パック", PackageOpen],
                 ["cards", "カード", LibraryBig],
                 ["players", "参加者", UsersRound],
-                ["operations", "ツール", ShieldCheck],
+                ["coins", "コイン配布", Coins],
               ] as const).map(([view, label, Icon]) => (
                 <button key={view} type="button" aria-pressed={adminView === view}
                   className={adminView === view ? "is-active" : ""}
@@ -1696,11 +1696,10 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                 <div className="admin-section-head">
                   <div>
                     <h3>参加者管理</h3>
-                    <p>承認・停止・プロフィール初期化・コイン配布</p>
+                    <p>承認・停止・プロフィール初期化</p>
                   </div>
                   <span>{pendingUsers.length} PENDING</span>
                 </div>
-                {userFilter !== "pending" && <CoinGrant users={playerUsers} refresh={refreshDashboard} />}
                 <div className="admin-list-toolbar">
                   <Input
                     value={userSearch}
@@ -1912,8 +1911,8 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                 onNotice={setNotice}
               />
             ) : null}
-            {adminView === "operations" ? (
-              <AdminOperations />
+            {adminView === "coins" ? (
+              <CoinGrant users={playerUsers} refresh={refreshDashboard} />
             ) : null}
           </TabsContent>
         ) : null}
