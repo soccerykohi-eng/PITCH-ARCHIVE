@@ -15,6 +15,12 @@ function rootPath(pathname:string):RootPath|null {
   return null;
 }
 
+// Desktop uses the document. On phones the tab bar has its own row.
+function scrollSurface() {
+  const pane = document.querySelector<HTMLElement>(".player-app-shell > .player-scroll");
+  return pane && getComputedStyle(pane).display !== "contents" ? pane : window;
+}
+
 type AppData = {
   dashboard: Dashboard;
   initializing: boolean;
@@ -38,16 +44,17 @@ export function AppDataProvider({ children,initialDashboard }: { children: React
   const positions=useRef(new Map<string,number>());
   useEffect(()=>{
     setOptimisticRoot(null);
-    const frame=requestAnimationFrame(()=>window.scrollTo(0,positions.current.get(pathname) ?? 0));
+    const frame=requestAnimationFrame(()=>scrollSurface().scrollTo(0,positions.current.get(pathname) ?? 0));
     return ()=>cancelAnimationFrame(frame);
   },[pathname]);
   const selectRoot=useCallback((path:RootPath) => {
     if(path===pathname){
       positions.current.set(path,0);
-      window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+      scrollSurface().scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
       return;
     }
-    positions.current.set(pathname,window.scrollY);
+    const surface = scrollSurface();
+    positions.current.set(pathname,"scrollTop" in surface ? surface.scrollTop : surface.scrollY);
     setOptimisticRoot({ from:pathname,to:path });
   },[pathname]);
 
