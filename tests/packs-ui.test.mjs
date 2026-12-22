@@ -136,6 +136,10 @@ test("shows unique pack progress and the release deadline in Japan time", async 
   assert.match(partial, /1 \/ 2 種類/);
   assert.match(partial, /1\/1 00:30 終了（日本時間）/);
   assert.doesNotMatch(partial, /コンプリート/);
-  assert.match(render(["a", "b"]), /コンプリート/);
+  const complete = render(["a", "b"]);
+  assert.match(complete, /<button disabled="">コンプリート済み<\/button>/);
+  assert.doesNotMatch(complete, /初回無料|コインで開ける/);
+  assert.match(complete, /収録カードを見る/);
+  assert.doesNotMatch(partial, /disabled=""/);
   assert.match(render([]), /0 \/ 2 種類/);
 });

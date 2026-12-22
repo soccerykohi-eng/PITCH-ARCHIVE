@@ -1,0 +1,89 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
+import { DatabaseSync } from "node:sqlite";
+
+const source = readFileSync(new URL("../app/api/packs/[id]/claim/route.ts", import.meta.url), "utf8");
+const route = Function("requireApprovedMember", "getRawDb", "syncPackSchedule",
+  stripTypeScriptTypes(source.replace(/^import .*$/gm, "").replace("export async", "async")) + "\nreturn POST;");
+
+function fixture() {
+  const sql = new DatabaseSync(":memory:");
+  sql.exec(`
+    CREATE TABLE packs(id TEXT PRIMARY KEY,status TEXT);
+    CREATE TABLE cards(id TEXT PRIMARY KEY);
+    CREATE TABLE pack_cards(pack_id TEXT,card_id TEXT);
+    CREATE TABLE users(email TEXT PRIMARY KEY,points INTEGER);
+    CREATE TABLE collection(user_email TEXT,card_id TEXT,quantity INTEGER,source_pack_id TEXT,acquired_at INTEGER,PRIMARY KEY(user_email,card_id));
+    CREATE TABLE pack_claims(user_email TEXT,pack_id TEXT,card_id TEXT,claimed_at INTEGER,PRIMARY KEY(user_email,pack_id));
+    CREATE TABLE pack_openings(id TEXT PRIMARY KEY,user_email TEXT,pack_id TEXT,card_id TEXT,opened_at INTEGER);
+    INSERT INTO packs VALUES ('p','published');
+    INSERT INTO users VALUES ('me',200);
+    INSERT INTO cards VALUES ('a'),('b');
+    INSERT INTO pack_cards VALUES ('p','a');
+    INSERT INTO collection VALUES ('other','a',4,NULL,1);
+  `);
+  const db = {
+    prepare(query) {
+      return { bind: (...args) => ({
+        first: () => sql.prepare(query).get(...args),
+        run: () => ({ meta: sql.prepare(query).run(...args) }),
+      }) };
+    },
+    batch(statements) {
+      sql.exec("BEGIN");
+      try {
+        const results = statements.map(s => s.run());
+        sql.exec("COMMIT");
+        return results;
+      } catch (error) {
+        sql.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+  const post = route(() => ({ member: { email: "me" } }), () => db, async () => {});
+  const claim = () => post(null, { params: Promise.resolve({ id: "p" }) });
+  const state = () => Object.values(sql.prepare(`SELECT points,
+    (SELECT count(*) FROM pack_claims) AS claims,
+    (SELECT count(*) FROM pack_openings) AS repeats,
+    (SELECT coalesce(sum(quantity),0) FROM collection WHERE user_email='me') AS copies
+    FROM users WHERE email='me'`).get());
+  return { sql, claim, state };
+}
+
+test("already owned via another source blocks even a first claim", async () => {
+  const { sql, claim, state } = fixture();
+  sql.exec("INSERT INTO pack_cards VALUES ('p','b'); INSERT INTO collection VALUES ('me','a',3,'other',1),('me','b',1,NULL,1)");
+  const response = await claim();
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /コンプリート/);
+  assert.deepEqual(state(), [200,0,0,4]);
+  sql.close();
+});
+
+test("completion blocks repeats without charges, including simultaneous requests", async () => {
+  const { sql, claim, state } = fixture();
+  assert.equal((await claim()).status, 200);
+  assert.equal((await claim()).status, 409);
+  assert.deepEqual(state(), [200,1,0,1]);
+  sql.exec("UPDATE collection SET quantity=0 WHERE user_email='me'");
+  const results = await Promise.all([claim(), claim()]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200,409]);
+  assert.deepEqual(state(), [100,1,1,1]);
+  assert.equal((await claim()).status, 409);
+  assert.deepEqual(state(), [100,1,1,1]);
+  sql.close();
+});
+
+test("failed repeat does not record an opening or deduct coins", async () => {
+  const { sql, claim, state } = fixture();
+  sql.exec("INSERT INTO pack_claims VALUES ('me','p','a',1); UPDATE users SET points=50");
+  assert.equal((await claim()).status, 409);
+  assert.deepEqual(state(), [50,1,0,0]);
+  sql.exec("UPDATE users SET points=200; CREATE TRIGGER fail BEFORE INSERT ON collection BEGIN SELECT RAISE(ABORT,'failed'); END;");
+  assert.equal((await claim()).status, 409);
+  assert.deepEqual(state(), [200,1,0,0]);
+  sql.close();
+});
