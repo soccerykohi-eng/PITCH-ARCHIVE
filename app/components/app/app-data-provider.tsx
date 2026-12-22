@@ -1,12 +1,13 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import type { Dashboard } from "../../dashboard-types";
 
-export type RootPath="/packs"|"/collection"|"/friends"|"/menu";
+export type RootPath="/home"|"/packs"|"/collection"|"/friends"|"/menu";
 
 function rootPath(pathname:string):RootPath|null {
+  if(pathname==="/home")return "/home";
   if(pathname.startsWith("/packs"))return "/packs";
   if(pathname.startsWith("/collection"))return "/collection";
   if(pathname.startsWith("/friends"))return "/friends";
@@ -34,7 +35,21 @@ export function AppDataProvider({ children,initialDashboard }: { children: React
   const [optimisticRoot,setOptimisticRoot]=useState<{ from:string;to:RootPath }|null>(null);
   const currentRoot=rootPath(pathname);
   const activeRoot=optimisticRoot?.from===pathname ? optimisticRoot.to : currentRoot;
-  const selectRoot=useCallback((path:RootPath) => setOptimisticRoot({ from:pathname,to:path }),[pathname]);
+  const positions=useRef(new Map<string,number>());
+  useEffect(()=>{
+    setOptimisticRoot(null);
+    const frame=requestAnimationFrame(()=>window.scrollTo(0,positions.current.get(pathname) ?? 0));
+    return ()=>cancelAnimationFrame(frame);
+  },[pathname]);
+  const selectRoot=useCallback((path:RootPath) => {
+    if(path===pathname){
+      positions.current.set(path,0);
+      window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+      return;
+    }
+    positions.current.set(pathname,window.scrollY);
+    setOptimisticRoot({ from:pathname,to:path });
+  },[pathname]);
 
   const refreshDashboard = useCallback(async () => {
     setRefreshing(true);

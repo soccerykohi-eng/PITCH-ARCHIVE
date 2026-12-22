@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LibraryBig, Menu, PackageOpen, UsersRound } from "lucide-react";
+import { House, LibraryBig, Menu, PackageOpen, UsersRound } from "lucide-react";
 import { useAppData } from "./app-data-provider";
 
 const items = [
+  { href: "/home", label: "ホーム", icon: House, active: (path: string) => path === "/home" },
   { href: "/packs", label: "パック", icon: PackageOpen, active: (path: string) => path.startsWith("/packs") },
   { href: "/collection", label: "コレクション", icon: LibraryBig, active: (path: string) => path.startsWith("/collection") },
   { href: "/friends", label: "フレンド", icon: UsersRound, active: (path: string) => path.startsWith("/friends") },
@@ -20,9 +21,9 @@ export default function BottomNavigation() {
   return <nav className="network-nav app-bottom-navigation" aria-label="メインナビゲーション">
     {items.map((item) => {
       const Icon = item.icon;
-      const badge = item.href === "/collection" ? dashboard?.collection.length : 0;
+      const badge = item.href === "/friends" ? (dashboard.requests ?? 0) + (dashboard.trades ?? 0) : item.href === "/home" ? dashboard.gifts?.filter(g => !g.claimed).length : 0;
       const active=activeRoot===item.href;
-      return <Link key={item.href} href={item.href} prefetch onClick={()=>selectRoot(item.href)} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined}>
+      return <Link key={item.href} href={item.href} prefetch scroll={false} onClick={()=>selectRoot(item.href)} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined}>
         <Icon aria-hidden="true" />
         <small>{item.label}</small>
         {badge ? <span>{badge}</span> : null}

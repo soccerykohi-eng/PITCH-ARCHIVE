@@ -9,6 +9,8 @@ test("coin grants are authorized, atomic and idempotent", async () => {
   sql.exec(`CREATE TABLE users(email TEXT PRIMARY KEY,role TEXT,status TEXT,points INTEGER);
     INSERT INTO users VALUES ('a','player','approved',10),('b','player','approved',0),
       ('c','player','suspended',0),('d','admin','approved',0),('e','player','pending',0);
+    CREATE TABLE notifications(id TEXT PRIMARY KEY,user_email TEXT,type TEXT,title TEXT,
+      message TEXT,reference_type TEXT,reference_id TEXT,created_at INTEGER,read_at INTEGER);
     CREATE TABLE audit_logs(id TEXT PRIMARY KEY,actor_email TEXT,action TEXT,target_type TEXT,
       target_id TEXT,detail TEXT,created_at INTEGER);`);
   const db = {
@@ -63,9 +65,36 @@ test("coin grants are authorized, atomic and idempotent", async () => {
   assert.equal(logs.length, 1);
   assert.equal(logs[0].actor_email, "d");
   assert.deepEqual(JSON.parse(logs[0].detail), { amount: 25, emails: ["d"], target: "self" });
+  const sendGift = async (id, emails) => (await post(new Request("https://example.org/api/admin/coins", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({id, emails, amount: 30, gift:true, message:"ありがとう"}),
+  }))).status;
+  const batch = crypto.randomUUID();
+  assert.equal(await sendGift(batch, ["a","c"]),409);
+  assert.equal(await sendGift(batch, ["a","b"]),200);
+  assert.equal(await sendGift(batch, ["b","a"]),200);
+  assert.equal(await sendGift(crypto.randomUUID(), ["a"]),200);
+  assert.deepEqual(balances(), [110,101,0,25,0]);
+  const gifts = sql.prepare("SELECT id FROM notifications ORDER BY user_email").all().map(g=>g.id);
+  assert.equal(gifts.length,3);
+  const giftSource=readFileSync(new URL("../app/api/gifts/route.ts",import.meta.url),"utf8");
+  const receive=Function("requireApprovedMember","getRawDb",
+    stripTypeScriptTypes(giftSource.replace(/^import .*$/gm,"").replace("export async","async"))+"\nreturn POST;")(
+      ()=>({member:{email:"a"}}),()=>db);
+  async function claim(ids){
+    const r=await receive(new Request("https://example.org/api/gifts",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids}),
+    }));
+    return (await r.json()).total;
+  }
+  assert.equal(await claim([gifts[2]]),0);
+  assert.equal(await claim([gifts[0],gifts[0]]),30);
+  assert.equal(await claim(gifts),30);
+  assert.equal(await claim(gifts),0);
+  assert.deepEqual(balances(), [170,101,0,25,0]);
   sql.exec("CREATE TRIGGER fail BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'audit failed'); END;");
   await assert.rejects(send(["a"], 1, crypto.randomUUID()), /audit failed/);
   await assert.rejects(send(undefined, 10, crypto.randomUUID(), "self"), /audit failed/);
-  assert.deepEqual(balances(), [110,101,0,25,0]);
+  assert.deepEqual(balances(), [170,101,0,25,0]);
   sql.close();
 });

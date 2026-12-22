@@ -39,7 +39,7 @@ export async function GET(request:Request) {
       auditStatement(db,ADMIN_EMAIL,"admin.login","admin",ADMIN_EMAIL,"共通Googleログインから運営ログイン"),
     ]);
     const session=await createAdminSessionToken(getSessionSecret());
-    return redirect(request,"/packs",[
+    return redirect(request,"/home",[
       clear,
       sessionCookie(GUEST_SESSION_COOKIE,"",0,secure),
       sessionCookie(GOOGLE_PENDING_COOKIE,"",0,secure),

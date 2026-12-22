@@ -13,9 +13,9 @@ test("removes the shared brand header from the root app shell",()=>{
   assert.doesNotMatch(app,/className="collection-pill"/);
 });
 
-test("keeps exactly four player root navigation destinations",()=>{
-  assert.equal((nav.match(/href: "/g)??[]).length,4);
-  for(const route of ["/packs","/collection","/friends","/menu"])assert.match(nav,new RegExp(`href: "${route}"`));
+test("keeps exactly five player root navigation destinations",()=>{
+  assert.equal((nav.match(/href: "/g)??[]).length,5);
+  for(const route of ["/home","/packs","/collection","/friends","/menu"])assert.match(nav,new RegExp(`href: "${route}"`));
   assert.match(playerLayout,/<BottomNavigation \/>/);
 });
 

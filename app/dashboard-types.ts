@@ -12,6 +12,9 @@ export type DashboardUser = SessionView & {
 };
 
 export type Dashboard = {
+  requests?:number; trades?:number;
+  news?:{title:string;message:string}[];
+  gifts?:{id:string;amount:number;message:string;claimed:number|null;created:number}[];
   session: SessionView;
   packs: PackView[];
   collection: SharedCard[];
