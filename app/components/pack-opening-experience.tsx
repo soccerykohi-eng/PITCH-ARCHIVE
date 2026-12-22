@@ -91,7 +91,7 @@ export default function PackOpeningExperience({ pack,onClaimed,onClose,onViewCol
     <div className={`pack-opening-overlay phase-${phase} rarity-${resultCard?.rarity.toLowerCase() ?? "core"}`} role="dialog" aria-modal="true" aria-label={`${pack.name}のパック開封`}>
       <div className="pack-opening-scene">
         <header className="pack-opening-header"><span>PITCH ARCHIVE</span><strong>{phase === "result" ? "NEW CARD" : "PACK OPENING"}</strong></header>
-        {phase === "error" ? <div className="pack-opening-error"><strong>パックを開封できませんでした</strong><p>{error}</p><button type="button" onClick={close}>戻る</button></div> : null}
+        {phase === "error" ? <div className="pack-opening-error"><strong>パックを開封できませんでした</strong><p>{error}</p><div className="native-back-footer"><NativeBackButton onClick={close}/></div></div> : null}
         {phase !== "error" && !resultCard ? <>
           <div className={`native-pack-stage ${swiping ? "is-swiping" : ""}`} onPointerDown={beginSwipe} onPointerMove={moveSwipe} onPointerUp={endSwipe} onPointerCancel={cancelSwipe} role="slider" aria-label="パックを右にスワイプして開封" aria-valuemin={0} aria-valuemax={THRESHOLD} aria-valuenow={Math.min(THRESHOLD,swipeDistance)}>
             <div className="native-pack" style={{ transform:phase === "ready" ? `translateX(${swipeDistance}px) scale(${1+swipeDistance/1800})` : undefined }}>

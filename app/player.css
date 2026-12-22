@@ -12,6 +12,7 @@
   .player-app-shell
     :is(.network-page[data-state="active"], .route-page, .pa-home) {
     animation: pa-enter 0.19s ease-out;
+    animation-fill-mode: backwards;
   }
   .player-app-shell :is(button, a) {
     transition:
@@ -499,7 +500,7 @@ dialog.pa-box:not([open]) {
 }
 @media (max-height: 715px) {
   .collection-viewer .collection-viewer-shell {
-    padding-bottom: calc(55px + env(safe-area-inset-bottom));
+    padding-bottom: var(--action-space);
     gap: 5px;
   }
   .pa-foil {

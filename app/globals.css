@@ -658,15 +658,102 @@ body { background:radial-gradient(circle at 50% -20%,#253018 0,transparent 38%),
 
 .settings-logout{min-height:48px;border:0;border-top:1px solid var(--pa-border);background:transparent;color:#ff9b91;text-align:left;font-size:14px;font-weight:750}
 
-/* Large, reachable back action used by native-style subpages. */
-.native-back-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:158px;min-height:56px;padding:0 24px;border:0;border-radius:14px;background:var(--pa-accent);color:var(--pa-bg);font-size:16px;font-weight:900;line-height:1;text-decoration:none;box-shadow:0 8px 24px color-mix(in srgb,var(--pa-accent) 12%,transparent);transition:transform var(--pa-motion-fast) var(--pa-ease),filter var(--pa-motion-fast) var(--pa-ease)}
-.native-back-button svg{width:24px;height:24px;stroke-width:2.5}.native-back-button:active{transform:scale(.97)}.native-back-button:hover{filter:brightness(1.04)}.native-back-button:focus-visible{outline:2px solid white;outline-offset:3px}
-.native-back-footer{position:fixed;z-index:20;left:max(20px,calc((100vw - 760px)/2));bottom:max(14px,env(safe-area-inset-bottom));display:flex;justify-content:flex-start}.pack-catalog-page,.friend-profile,.route-page{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
-.pack-catalog-back{bottom:calc(94px + env(safe-area-inset-bottom))}.collection-viewer-actions{padding-bottom:0;background:transparent}.collection-viewer-shell{grid-template-rows:minmax(0,1fr) auto auto auto;padding-bottom:calc(88px + env(safe-area-inset-bottom))}
-.trade-composer-actions{position:fixed;z-index:20;left:50%;bottom:max(14px,env(safe-area-inset-bottom));width:min(calc(100% - 40px),760px);display:grid;grid-template-columns:minmax(150px,.72fr) minmax(190px,1.28fr);gap:10px;padding:0;transform:translateX(-50%)}
-.trade-composer-actions .subpage-primary{position:static;min-width:0;margin:0}.pack-opening-controls{width:min(100%,440px);display:grid;grid-template-columns:minmax(150px,.8fr) minmax(180px,1.2fr);align-items:stretch;justify-self:center;gap:10px;margin-top:12px}.pack-opening-controls .native-back-button{width:100%;min-width:0}.pack-opening-controls .pack-opening-accessible-action{min-height:56px;margin:0}
-@media(max-width:430px){.native-back-button{min-width:146px;min-height:54px;padding-inline:20px}.trade-composer-actions,.pack-opening-controls{grid-template-columns:minmax(132px,.8fr) minmax(0,1.2fr)}}
-@media(prefers-reduced-motion:reduce){.native-back-button{transition:none}}
+/* Shared action bar. Reserve space below scrollable content for the home indicator. */
+:root {
+  --action-height: 48px;
+  --action-radius: 15px;
+  --action-inset: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --action-width: min(560px, 100vw - 2 * var(--action-inset));
+  --action-bottom: calc(12px + env(safe-area-inset-bottom));
+  --action-space: calc(var(--action-height) + var(--action-bottom) + 20px);
+}
+.native-back-footer, .trade-composer-actions, .pack-opening-controls, .pack-result-actions {
+  position: fixed;
+  inset: auto 0 var(--action-bottom);
+  z-index: 20;
+  margin: 0 auto;
+  width: var(--action-width);
+  display: grid;
+  grid-template-columns: clamp(100px, 30vw, 120px) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+.native-back-footer > *, .trade-composer-actions > *, .pack-opening-controls > *,
+.phase-result .pack-result-actions > * { pointer-events: auto; }
+.native-back-footer::before, .trade-composer-actions::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -20px calc((100% - 100vw) / 2) calc(-1 * var(--action-bottom));
+  background: linear-gradient(transparent, var(--pa-bg) 35%);
+}
+.native-back-footer .native-back-button, .trade-composer-actions .native-back-button,
+.pack-opening-controls .native-back-button, .collection-viewer-pager button,
+.pack-result-actions button:last-child {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: var(--action-height);
+  padding: 0 10px;
+  background: #20241f;
+  border: 1px solid #ffffff26;
+  border-radius: var(--action-radius);
+  color: var(--pa-text-1);
+  font-size: 15px;
+  font-weight: 750;
+  line-height: 1;
+  text-decoration: none;
+  box-shadow: 0 3px 10px #0003;
+}
+.native-back-button svg, .collection-viewer-pager svg {width:21px;height:21px;stroke-width:2.2}
+.native-back-button svg {color:var(--pa-accent);margin-left:-5px}
+.native-back-footer .subpage-primary, .trade-composer-actions .subpage-primary, .pack-opening-controls .pack-opening-accessible-action,
+.pack-result-actions button:first-child {
+  position: static;
+  min-width: 0;
+  width: 100%;
+  min-height: var(--action-height);
+  margin: 0;
+  border: 0;
+  border-radius: var(--action-radius);
+  background: var(--pa-accent);
+  color: var(--pa-bg);
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 800;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pack-result-actions button:last-child {grid-area:1/1}
+.pack-result-actions button:first-child {grid-area:1/2}
+.native-back-button:focus-visible, .collection-viewer-pager button:focus-visible {
+  outline: 2px solid var(--pa-accent);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion:no-preference) {
+  :is(.native-back-footer,.pack-opening-controls,.pack-result-actions,.trade-composer-actions) :is(a,button) {transition:scale .13s ease, filter .13s ease}
+  :is(.native-back-footer,.pack-opening-controls,.pack-result-actions,.trade-composer-actions) :is(a,button:enabled):active {scale:.96;filter:brightness(1.16)}
+}
+/* A transformed ancestor would anchor the fixed bar to the scrolling page. */
+.pack-catalog-page, .native-subpage {animation-fill-mode:backwards}
+.pack-catalog-page, .native-subpage, .route-page, .pack-opening-scene {padding-bottom:var(--action-space)}
+.collection-viewer-shell {
+  grid-template-rows: minmax(0,1fr) auto;
+  padding-bottom: var(--action-space);
+}
+.collection-viewer-actions .collection-viewer-pager {
+  grid-template-columns: 48px minmax(0,1fr) 48px;
+  width: min(100%, 190px);
+  justify-self: end;
+}
+.collection-viewer-pager span {font-size:12px;font-variant-numeric:tabular-nums}
+.collection-viewer-info .pa-actions {margin-bottom:8px}
+.collection-viewer-info .pa-actions button {min-height:44px;border-radius:14px}
 
 /* Phase 4R-3: packs */
 .pack-section-title{max-width:860px;margin:4px auto 12px;font-size:20px;font-weight:700}.featured-pack{border:0;background:transparent;box-shadow:none}.pack-showcase{background:transparent}.pack-orbit{opacity:.28}.featured-pack-copy{text-align:center}.featured-pack-copy h2{font-size:clamp(26px,7vw,34px)}.featured-pack-status{justify-content:center;border:0;background:transparent;text-align:center}.featured-pack-status span{font-size:15px}.featured-pack-actions>button:last-child{border:0;background:transparent}.past-packs{padding:0;border:0;background:transparent}.past-pack-list>button{border:0;border-bottom:1px solid var(--pa-border);border-radius:0;background:transparent}.pack-catalog-header>div{flex:1;min-width:0;justify-content:flex-start;text-align:left}.pack-catalog-header h1{text-align:left}.pack-catalog-header span{color:var(--pa-text-2)}
