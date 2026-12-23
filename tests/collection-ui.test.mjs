@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [app,viewer,css]=await Promise.all([
+const [shell,viewer,css]=await Promise.all([
   readFile(new URL("../app/archive-app.tsx",import.meta.url),"utf8"),
   readFile(new URL("../app/components/collection-card-viewer.tsx",import.meta.url),"utf8"),
   readFile(new URL("../app/globals.css",import.meta.url),"utf8"),
 ]);
+
+const app = shell + await readFile(new URL("../app/components/card-book.tsx", import.meta.url), "utf8");
 
 test("uses one collection tab without collection rewards",() => {
   assert.equal((app.match(/<TabsContent value="collection"/g) ?? []).length,1);
@@ -47,4 +49,18 @@ test("card viewer keeps favorites and zoom without foil or expandable details", 
   assert.match(viewer, /お気に入り/);
   assert.match(viewer, /setZoom\(v=>!v\)/);
   assert.match(styles, /\.collection-viewer-image\.zoom/);
+});
+
+test("collection and book share the same search, filter sheet and saved layout", async () => {
+  const book = await readFile(new URL("../app/components/card-book.tsx",import.meta.url),"utf8");
+  const styles = await readFile(new URL("../app/player.css",import.meta.url),"utf8");
+  assert.match(shell, /<CardBook open=\{openCard\}/);
+  assert.match(book, /book \? all : dashboard\.collection/);
+  assert.match(book, /<dialog ref=\{sheet\}/);
+  assert.match(book, /onClick=\{\(\) => openCard\(card, visibleCollection\)\}/);
+  assert.match(book, /localStorage\.setItem\("pitch:collection-columns"/);
+  assert.match(book, /\[2, 3, 4\]\.includes\(saved\)/);
+  assert.match(book, /aria-label="お気に入りのみ"/);
+  assert.match(styles, /\.album-grid img \{[^}]*object-fit:contain/);
+  assert.match(styles, /\.album-tools \{ position:sticky; top:0/);
 });

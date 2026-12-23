@@ -34,13 +34,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Check,
   ChevronLeft,
   ChevronRight,
@@ -50,7 +43,6 @@ import {
   LibraryBig,
   KeyRound,
   PackageOpen,
-  Search,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -1114,7 +1106,6 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
   const [viewingPack, setViewingPack] = useState<PackView | null>(null);
   const [selectedCardScope, setSelectedCardScope] = useState<SharedCard[]>([]);
   const [selectedCard, setSelectedCard] = useState<SharedCard | null>(null);
-  const [book,setBook]=useState(false);
   const publishedPacks = dashboard.packs.filter(
     (pack) => pack.status === "published",
   );
@@ -1130,10 +1121,6 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
     resize.observe(rail);
     return () => resize.disconnect();
   }, [viewingPack, releaseIds, activeRoot]);
-  const [collectionSearch, setCollectionSearch] = useState("");
-  const [rarityFilter, setRarityFilter] = useState("ALL");
-  const [seriesFilter, setSeriesFilter] = useState("ALL");
-  const [duplicatesOnly, setDuplicatesOnly] = useState(false);
   const [adminPackFilter, setAdminPackFilter] = useState<
     "ALL" | PackView["status"]
   >("ALL");
@@ -1409,36 +1396,14 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
     (currentAdminPackPage - 1) * PACKS_PER_PAGE,
     currentAdminPackPage * PACKS_PER_PAGE,
   );
-  const seriesOptions = Array.from(
-    new Set(dashboard.collection.map((card) => card.series)),
-  ).sort();
-  const normalizedCollectionSearch = collectionSearch
-    .trim()
-    .toLocaleLowerCase();
-  const visibleCollection = dashboard.collection.filter(
-    (card) =>
-      (!duplicatesOnly || (card.quantity ?? 1) > 1) &&
-      (rarityFilter === "ALL" || card.rarity === rarityFilter) &&
-      (seriesFilter === "ALL" || card.series === seriesFilter) &&
-      (!normalizedCollectionSearch ||
-        `${card.name} ${card.team} ${card.country} ${card.series}`
-          .toLocaleLowerCase()
-          .includes(normalizedCollectionSearch)),
-  );
   const totalCardCount = dashboard.collection.reduce(
     (total, card) => total + (card.quantity ?? 1),
     0,
   );
-  const duplicateCardCount = totalCardCount - dashboard.collection.length;
   const managedCardCount = new Set(
     dashboard.packs.flatMap((pack) => pack.cards.map((card) => card.id)),
   ).size;
-  const selectedCardList = selectedCardScope.length
-    ? selectedCardScope
-    : selectedCard &&
-        visibleCollection.some((card) => card.id === selectedCard.id)
-      ? visibleCollection
-      : dashboard.collection;
+  const selectedCardList = selectedCardScope.length ? selectedCardScope : dashboard.collection;
 
   return (
     <main className={`network-shell ${socialSubpageOpen || viewingPack || selectedCard || claim || activeTab==="admin" ? "has-native-subpage" : ""}`}>
@@ -1519,99 +1484,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
           )}
         </TabsContent>
         <TabsContent value="collection" className="network-page">
-          <section className="collection-dashboard">
-            <div>
-              <p className="section-kicker">MY ARCHIVE</p>
-              <h1>コレクション</h1>
-              <p>
-                {dashboard.collection.length}種類 · {totalCardCount}枚
-              </p>
-            </div>
-          </section>
-          <div className="pa-actions pa-switch"><button aria-pressed={!book} onClick={()=>setBook(false)}>所持カード</button><button aria-pressed={book} onClick={()=>setBook(true)}>カード図鑑</button></div>
-          {book ? <CardBook open={openCard}/> : dashboard.collection.length ? (
-            <>
-              <div className="collection-tools">
-                <label className="collection-search">
-                  <Search size={17} aria-hidden="true" />
-                  <Input
-                    value={collectionSearch}
-                    onChange={(event) =>
-                      setCollectionSearch(event.target.value)
-                    }
-                    placeholder="選手名・クラブ・シリーズで検索"
-                    aria-label="カードを検索"
-                  />
-                </label>
-                <div className="rarity-chips" aria-label="レアリティで絞り込み">
-                  {(["ALL","CORE","RARE","ELITE","ICON"] as const).map((rarity) => <button type="button" key={rarity} className={rarityFilter === rarity ? "is-active" : ""} onClick={() => setRarityFilter(rarity)}>{rarity === "ALL" ? "すべて" : rarity}</button>)}
-                </div>
-                <div className="collection-filters">
-                  <Select value={seriesFilter} onValueChange={setSeriesFilter}>
-                    <SelectTrigger
-                      className="filter-select"
-                      aria-label="シリーズで絞り込み"
-                    >
-                      <SelectValue placeholder="シリーズ" />
-                    </SelectTrigger>
-                    <SelectContent className="filter-select-content">
-                      <SelectItem value="ALL">すべてのシリーズ</SelectItem>
-                      {seriesOptions.map((series) => (
-                        <SelectItem key={series} value={series}>
-                          {series}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <button
-                    type="button"
-                    className={`duplicate-filter ${duplicatesOnly ? "is-active" : ""}`}
-                    aria-pressed={duplicatesOnly}
-                    onClick={() => setDuplicatesOnly((value) => !value)}
-                  >
-                    重複のみ
-                    {duplicateCardCount ? <b>{duplicateCardCount}</b> : null}
-                  </button>
-                  <span>{visibleCollection.length}件</span>
-                </div>
-              </div>
-              {visibleCollection.length ? (
-                <div className="owned-grid collection-grid">
-                  {visibleCollection.map((card) => (
-                    <CardTile
-                      key={card.id}
-                      card={card}
-                      onSelect={() => openCard(card, visibleCollection)}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="network-empty">
-                  <Search size={26} />
-                  <strong>
-                    {duplicatesOnly
-                      ? "重複カードはありません"
-                      : "条件に合うカードがありません"}
-                  </strong>
-                  <p>
-                    {duplicatesOnly
-                      ? "同じカードを2枚以上獲得すると、ここに表示されます。"
-                      : "検索または絞り込み条件を変更してください。"}
-                  </p>
-                  <Button variant="outline" onClick={() => { setCollectionSearch("");setRarityFilter("ALL");setSeriesFilter("ALL");setDuplicatesOnly(false); }}>絞り込みをリセット</Button>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="network-empty collection-empty">
-              <LibraryBig size={32} />
-              <strong>最初のカードを集めよう</strong>
-              <p>公開パックを開けると、獲得したカードがここに並びます。</p>
-              <Button onClick={() => router.push("/packs")}>
-                パックを見る
-              </Button>
-            </div>
-          )}
+          <CardBook open={openCard} totalCardCount={totalCardCount} />
         </TabsContent>
         <TabsContent value="social" className="network-page">
           <SocialPanel
