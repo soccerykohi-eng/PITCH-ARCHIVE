@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import Startup from "../loading";
-import AccountGateway from "../account-gateway";
+import { redirect } from "next/navigation";
 import BottomNavigation from "../components/app/bottom-navigation";
 import { AppDataProvider } from "../components/app/app-data-provider";
-import { getOrCreateMember } from "../server-auth";
+import { getMember } from "../server-auth";
 import { getDashboardData } from "../server-dashboard";
 
 export const dynamic = "force-dynamic";
@@ -13,8 +13,8 @@ export default function PlayerLayout({ children }: { children: React.ReactNode }
 }
 
 async function PlayerSession({ children }: { children: React.ReactNode }) {
-  const member = await getOrCreateMember();
-  if (!member) return <AccountGateway google="" />;
+  const member = await getMember();
+  if (!member) redirect("/");
   const dashboard=await getDashboardData(member);
   return <AppDataProvider initialDashboard={dashboard}>
     <div className="player-app-shell">
