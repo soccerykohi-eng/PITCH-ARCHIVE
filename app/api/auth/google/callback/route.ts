@@ -13,8 +13,9 @@ export async function GET(request:Request) {
   const clear=sessionCookie(GOOGLE_OAUTH_COOKIE,"",0,secure);
   if (url.searchParams.get("error")) return redirect(request,"/?google=cancelled",[clear]);
   const flow=await verifySignedFlowToken((await cookies()).get(GOOGLE_OAUTH_COOKIE)?.value,getSessionSecret());
+  const clearPending=sessionCookie(GOOGLE_PENDING_COOKIE,"",0,secure);
   const state=url.searchParams.get("state") ?? "";const code=url.searchParams.get("code") ?? "";
-  if (!flow || flow.purpose !== "google-oauth" || !flow.state || flow.state !== state || !flow.codeVerifier || !flow.mode || !code) return redirect(request,"/?google=invalid",[clear]);
+  if (!flow || flow.purpose !== "google-oauth" || !flow.state || flow.state !== state || !flow.codeVerifier || !["login","link"].includes(flow.mode ?? "") || !code) return redirect(request,"/?google=invalid",[clear]);
   const google=await fetchGoogleIdentity(request,code,flow.codeVerifier);
   if (!google) return redirect(request,"/?google=failed",[clear]);
   const db=getRawDb();const now=Date.now();
@@ -52,7 +53,7 @@ export async function GET(request:Request) {
     if (!guestId) return redirect(request,"/?google=failed",[clear]);
     await db.prepare("UPDATE google_identities SET google_email=?,google_name=?,last_login_at=? WHERE google_sub=?").bind(google.email,google.name,now,google.sub).run();
     const session=await createGuestSessionToken(guestId,getSessionSecret());
-    return redirect(request,"/",[clear,sessionCookie(GUEST_SESSION_COOKIE,session,GUEST_SESSION_MAX_AGE,secure)]);
+    return redirect(request,"/?google=registered",[clear,clearPending,sessionCookie(ADMIN_SESSION_COOKIE,"",0,secure),sessionCookie(GUEST_SESSION_COOKIE,session,GUEST_SESSION_MAX_AGE,secure)]);
   }
   const pending=await createSignedFlowToken({ purpose:"google-pending",googleSub:google.sub,googleEmail:google.email,googleName:google.name },getSessionSecret());
   return redirect(request,"/?google=new",[clear,sessionCookie(GOOGLE_PENDING_COOKIE,pending,GOOGLE_FLOW_MAX_AGE,secure)]);

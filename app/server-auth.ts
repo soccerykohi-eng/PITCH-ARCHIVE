@@ -49,26 +49,25 @@ export async function getSessionIdentity():Promise<SessionIdentity | null> {
   return guestId ? { kind:"guest",email:guestPrincipal(guestId),displayName:guestDisplayName(guestId) } : null;
 }
 
-export async function getOrCreateMember(): Promise<AppMember | null> {
+export async function getMember(): Promise<AppMember | null> {
   const identity = await getSessionIdentity();
   if (!identity) return null;
   const isAdmin = identity.kind === "admin";
   const db = getRawDb();
   const now = Date.now();
   const [, result] = await db.batch([
-    db.prepare(`INSERT INTO users (email, display_name, role, status, created_at, last_seen_at)
-      VALUES (?, ?, ?, 'approved', ?, ?)
-      ON CONFLICT(email) DO UPDATE SET last_seen_at=excluded.last_seen_at
-      ${isAdmin ? ",role='admin',status='approved'" : "WHERE users.last_seen_at IS NULL OR users.last_seen_at < excluded.last_seen_at - 60000"}`)
-      .bind(identity.email, identity.displayName, isAdmin ? "admin" : "player", now, now),
-    db.prepare("SELECT email, display_name AS displayName, avatar_key AS avatarKey, role, status, points FROM users WHERE email = ?").bind(identity.email),
+    // A session is proof of identity, not permission to create or revive a user.
+    db.prepare("UPDATE users SET last_seen_at=? WHERE email=? AND role=? AND (last_seen_at IS NULL OR last_seen_at < ?)")
+      .bind(now, identity.email, isAdmin ? "admin" : "player", now - 60000),
+    db.prepare("SELECT email, display_name AS displayName, avatar_key AS avatarKey, role, status, points FROM users WHERE email=? AND role=?")
+      .bind(identity.email, isAdmin ? "admin" : "player"),
   ]);
   const member = result.results[0] as (Omit<AppMember,"avatarUrl"> & { avatarKey:string | null }) | undefined;
   return member ? { email:member.email,displayName:member.displayName,avatarUrl:member.avatarKey ? `/api/avatar/${encodeURIComponent(member.avatarKey)}` : null,role:member.role,status:member.status,points:member.points } : null;
 }
 
 export async function requireMember() {
-  const member = await getOrCreateMember();
+  const member = await getMember();
   if (!member) return { member:null,response:Response.json({ error:"有効なセッションが必要です" },{ status:401 }) };
   return { member,response:null };
 }
