@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDownUp, Check, Grid2X2, Grid3X3, LayoutGrid, LockKeyhole, Search, SlidersHorizontal, Star, Trophy, X } from "lucide-react";
 import { useAppData } from "./app/app-data-provider";
@@ -49,8 +49,11 @@ export default function CardBook({ open: openCard, totalCardCount }: {
       if ([2, 3, 4].includes(saved)) resize(saved);
     } catch {}
   }, []);
-  const owned = new Map(dashboard.collection.map((card, i) => [card.id, i]));
-  const all = catalog(dashboard);
+  const owned = useMemo(() => new Map(dashboard.collection.map((card, i) => [card.id, i])), [dashboard.collection]);
+  const all = useMemo(() => catalog(dashboard), [dashboard.packs, dashboard.collection]);
+  const options = useMemo(() => new Map(keys.map(key => [
+    key, [...new Set(all.map(card => card[key]).filter(Boolean))].sort(),
+  ] as const)), [all]);
   const source = book ? all : dashboard.collection;
   const term = query.trim().toLocaleLowerCase();
   const visible = source.filter(card =>
@@ -140,7 +143,7 @@ export default function CardBook({ open: openCard, totalCardCount }: {
               {keys.map(key => <label key={key}>{fields[key]}
                 <select value={filters[key]} onChange={e => setFilters({...filters, [key]: e.target.value})}>
                   <option value="" aria-label={key === "series" ? "すべてのシリーズ" : `すべての${fields[key]}`}>すべて</option>
-                  {[...new Set(all.map(card => card[key]).filter(Boolean))].sort().map(v => <option key={v}>{v}</option>)}
+                  {options.get(key)?.map(v => <option key={v}>{v}</option>)}
                 </select>
               </label>)}
             </div>
@@ -181,7 +184,7 @@ export default function CardBook({ open: openCard, totalCardCount }: {
               {list.map(card => owned.has(card.id) ? (
                 <button key={card.id} aria-label={`${card.name}・${card.rarity}・${card.quantity ?? 1}枚所持`}
                   onClick={() => openCard(card, visibleCollection)}>
-                  <img loading="lazy" decoding="async" src={card.imageUrl} alt={card.name}/>
+                  <img loading="lazy" decoding="async" src={card.previewUrl ?? card.imageUrl} alt={card.name}/>
                   {ids.includes(card.id) && <Star className="album-star" size={16} fill="currentColor"/>}
                   {(card.quantity ?? 1) > 1 && <b>×{card.quantity}</b>}
                   {card.acquiredAt && Date.now() - card.acquiredAt < 86400000 ? <small>NEW</small> : null}

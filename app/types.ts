@@ -9,6 +9,7 @@ export type SharedCard = {
   rarity:Rarity;
   series:string;
   imageUrl:string;
+  previewUrl?:string;
   quantity?:number;
   acquiredAt?:number;
 };

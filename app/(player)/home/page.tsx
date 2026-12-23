@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import GiftBox from "../../components/gift-box";
 import Link from "next/link";
 import { Coins, ArrowUpRight, Star, UserRound } from "lucide-react";
@@ -11,18 +11,14 @@ import type { SharedCard } from "../../types";
 export default function Home() {
   const { dashboard: d, refreshDashboard, error } = useAppData();
   const { session: s, collection } = d;
-  useEffect(() => {
-    const reload = () => void refreshDashboard();
-    window.addEventListener("focus", reload);
-    return () => window.removeEventListener("focus", reload);
-  }, [refreshDashboard]);
   const { ids } = useFavorites(s.email);
+  const byId = useMemo(() => new Map(collection.map(card => [card.id, card])), [collection]);
   const favorites = ids
-    .flatMap((id) => collection.filter((c) => c.id === id))
+    .flatMap(id => byId.get(id) ?? [])
     .slice(0, 3);
   const [card, view] = useState<SharedCard | null>(null);
   const top = favorites.length ? favorites : collection.slice(0, 3);
-  const total = catalog(d).length;
+  const total = useMemo(() => catalog(d).length, [d]);
   if (s.status !== "approved")
     return (
       <main className="pa-home">利用状況について運営へ確認してください。</main>
@@ -115,7 +111,7 @@ export default function Home() {
           <div className="pa-recent">
             {collection.slice(0, 8).map((c) => (
               <button key={c.id} onClick={() => view(c)}>
-                <img alt={c.name} src={c.imageUrl} />
+                <img loading="lazy" decoding="async" alt={c.name} src={c.previewUrl ?? c.imageUrl} />
               </button>
             ))}
           </div>

@@ -58,25 +58,51 @@ export function AppDataProvider({ children,initialDashboard }: { children: React
     setOptimisticRoot({ from:pathname,to:path });
   },[pathname]);
 
+  // Only passive refreshes reuse the in-memory snapshot. Mutations always revalidate.
+  const lastRefresh = useRef(Date.now());
+  const currentRequest = useRef<AbortController | null>(null);
   const refreshDashboard = useCallback(async () => {
+    currentRequest.current?.abort();
+    const controller = new AbortController();
+    currentRequest.current = controller;
     setRefreshing(true);
     try {
-      const response = await fetch("/api/dashboard", { cache: "no-store" });
+      const response = await fetch("/api/dashboard", { cache: "no-store", signal: controller.signal });
       const result = await response.json();
+      if (controller.signal.aborted) return null;
       if (!response.ok) {
         setError(result.error ?? "データを読み込めませんでした");
         return null;
       }
+      lastRefresh.current = Date.now();
       setDashboard(result as Dashboard);
       setError("");
       return result as Dashboard;
     } catch {
+      if (controller.signal.aborted) return null;
       setError("データを読み込めませんでした");
       return null;
     } finally {
-      setRefreshing(false);
+      if (currentRequest.current === controller) {
+        currentRequest.current = null;
+        setRefreshing(false);
+      }
     }
   }, []);
+
+  useEffect(() => {
+    const revalidate = () => {
+      if (!document.hidden && !currentRequest.current && Date.now() - lastRefresh.current >= 30_000)
+        void refreshDashboard();
+    };
+    revalidate();
+    window.addEventListener("focus", revalidate);
+    document.addEventListener("visibilitychange", revalidate);
+    return () => {
+      window.removeEventListener("focus", revalidate);
+      document.removeEventListener("visibilitychange", revalidate);
+    };
+  }, [pathname, refreshDashboard]);
 
   const value = useMemo(() => ({ dashboard, initializing:false, refreshing, error, activeRoot, selectRoot, refreshDashboard }), [dashboard, refreshing, error, activeRoot, selectRoot, refreshDashboard]);
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;

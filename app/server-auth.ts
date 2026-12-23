@@ -54,12 +54,16 @@ export async function getOrCreateMember(): Promise<AppMember | null> {
   if (!identity) return null;
   const isAdmin = identity.kind === "admin";
   const db = getRawDb();
-  await db.prepare(`INSERT INTO users (email, display_name, role, status, created_at)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(email) DO NOTHING`).bind(identity.email,identity.displayName,isAdmin ? "admin" : "player","approved",Date.now()).run();
-  await db.prepare("UPDATE users SET last_seen_at=? WHERE email=?").bind(Date.now(),identity.email).run();
-  if (isAdmin) await db.prepare("UPDATE users SET role = 'admin', status = 'approved' WHERE email = ?").bind(identity.email).run();
-  const member=await db.prepare("SELECT email, display_name AS displayName, avatar_key AS avatarKey, role, status, points FROM users WHERE email = ?").bind(identity.email).first<Omit<AppMember,"avatarUrl"> & { avatarKey:string | null }>();
+  const now = Date.now();
+  const [, result] = await db.batch([
+    db.prepare(`INSERT INTO users (email, display_name, role, status, created_at, last_seen_at)
+      VALUES (?, ?, ?, 'approved', ?, ?)
+      ON CONFLICT(email) DO UPDATE SET last_seen_at=excluded.last_seen_at
+      ${isAdmin ? ",role='admin',status='approved'" : "WHERE users.last_seen_at IS NULL OR users.last_seen_at < excluded.last_seen_at - 60000"}`)
+      .bind(identity.email, identity.displayName, isAdmin ? "admin" : "player", now, now),
+    db.prepare("SELECT email, display_name AS displayName, avatar_key AS avatarKey, role, status, points FROM users WHERE email = ?").bind(identity.email),
+  ]);
+  const member = result.results[0] as (Omit<AppMember,"avatarUrl"> & { avatarKey:string | null }) | undefined;
   return member ? { email:member.email,displayName:member.displayName,avatarUrl:member.avatarKey ? `/api/avatar/${encodeURIComponent(member.avatarKey)}` : null,role:member.role,status:member.status,points:member.points } : null;
 }
 

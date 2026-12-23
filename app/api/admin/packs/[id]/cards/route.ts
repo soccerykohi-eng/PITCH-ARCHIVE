@@ -1,6 +1,6 @@
 import { requireAdmin } from "@/app/server-auth";
 import { auditStatement } from "@/app/audit";
-import { getImageStore } from "@/app/server-data";
+import { deleteCardImage, getImageStore } from "@/app/server-data";
 import { getRawDb } from "@/db";
 
 type Rarity="CORE"|"RARE"|"ELITE"|"ICON";
@@ -47,11 +47,33 @@ async function requirePack(packId:string) {
   return getRawDb().prepare("SELECT id,status FROM packs WHERE id = ?").bind(packId).first<{ id:string;status:string }>();
 }
 
-async function saveCard(packId:string,meta:ReturnType<typeof parseMeta>,bytes:ArrayBuffer | Uint8Array,contentType:string,actorEmail:string) {
+function decodePreview(value: unknown) {
+  if (typeof value !== "string" || !value || value.length > 110000) return;
+  try {
+    const binary = atob(value);
+    if (binary.startsWith("RIFF") && binary.slice(8, 12) === "WEBP")
+      return Uint8Array.from(binary, char => char.charCodeAt(0));
+  } catch { /* Fall back to the full image for invalid previews. */ }
+}
+
+async function saveCard(packId:string,meta:ReturnType<typeof parseMeta>,bytes:ArrayBuffer | Uint8Array,contentType:string,actorEmail:string,preview?:Uint8Array) {
   const old=await getRawDb().prepare("SELECT image_key AS imageKey FROM cards WHERE id = ?").bind(meta.id).first<{ imageKey:string }>();
   const extension=contentType === "image/png" ? "png" : contentType === "image/webp" ? "webp" : "jpg";
-  const imageKey=`cards/${meta.id}/${crypto.randomUUID()}.${extension}`;
-  await getImageStore().put(imageKey,bytes,{ metadata:{ contentType } });
+  const stem = `cards/${meta.id}/${crypto.randomUUID()}`;
+  let imageKey = stem + "." + extension;
+  if (preview) {
+    const version = stem + ".preview.webp";
+    try {
+      await getImageStore().put(version + ".small", preview, { metadata: { contentType:"image/webp" } });
+      imageKey = version;
+    } catch { /* Full-size images remain usable when thumbnail storage is unavailable. */ }
+  }
+  try {
+    await getImageStore().put(imageKey,bytes,{ metadata:{ contentType } });
+  } catch (error) {
+    if (imageKey.endsWith(".preview.webp")) await getImageStore().delete(imageKey + ".small").catch(() => undefined);
+    throw error;
+  }
   try {
     const db=getRawDb();
     await db.batch([
@@ -61,10 +83,10 @@ async function saveCard(packId:string,meta:ReturnType<typeof parseMeta>,bytes:Ar
       auditStatement(db,actorEmail,old ? "card.update" : "card.create","card",meta.id,`${meta.name} / ${packId}`)
     ]);
   } catch (error) {
-    await getImageStore().delete(imageKey);
+    await deleteCardImage(imageKey);
     throw error;
   }
-  if (old?.imageKey && !old.imageKey.startsWith("/")) await getImageStore().delete(old.imageKey);
+  if (old?.imageKey && !old.imageKey.startsWith("/")) await deleteCardImage(old.imageKey);
   return meta.id;
 }
 
@@ -120,7 +142,7 @@ export async function POST(request:Request,{ params }:{ params:Promise<{ id:stri
   if (pack.status !== "draft") return Response.json({ error:"カードを追加できるのは下書きパックだけです" },{ status:409 });
   try {
     if ((request.headers.get("content-type") ?? "").includes("application/json")) {
-      const body=await request.json() as { uploadId?:unknown;totalChunks?:unknown;json?:unknown;contentType?:unknown };
+      const body=await request.json() as { uploadId?:unknown;totalChunks?:unknown;json?:unknown;contentType?:unknown;preview?:unknown };
       const uploadId=String(body.uploadId ?? "");
       const totalChunks=Number(body.totalChunks);
       const contentType=String(body.contentType ?? "").toLowerCase() === "image/jpg" ? "image/jpeg" : String(body.contentType ?? "").toLowerCase();
@@ -140,7 +162,7 @@ export async function POST(request:Request,{ params }:{ params:Promise<{ id:stri
       const combined=new Uint8Array(totalBytes);
       let offset=0;
       for (const part of parts) { combined.set(new Uint8Array(part),offset);offset+=part.byteLength; }
-      const cardId=await saveCard(packId,meta,combined,contentType,member.email);
+      const cardId=await saveCard(packId,meta,combined,contentType,member.email,decodePreview(body.preview));
       await Promise.all(Array.from({ length:totalChunks },(_,index) => getImageStore().delete(chunkKey(packId,uploadId,index))));
       return Response.json({ ok:true,id:cardId });
     }

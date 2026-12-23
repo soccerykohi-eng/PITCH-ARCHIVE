@@ -106,6 +106,7 @@ async function optimizeCardImage(file: File) {
   const width = Math.max(1, Math.round(bitmap.width * initialScale));
   const height = Math.max(1, Math.round(bitmap.height * initialScale));
   let output: Blob | null = null;
+  let preview: string | undefined;
   try {
     canvas.width = width;
     canvas.height = height;
@@ -118,15 +119,32 @@ async function optimizeCardImage(file: File) {
     context.drawImage(bitmap, 0, 0, width, height);
 
     output = await canvasBlob(canvas, "image/webp", 0.85);
+    const ratio = 480 / Math.max(width, height);
+    if (ratio < 1) {
+      try {
+        const small = document.createElement("canvas");
+        small.width = Math.round(width * ratio);
+        small.height = Math.round(height * ratio);
+        const ctx = small.getContext("2d");
+        if (ctx) {
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(canvas, 0, 0, small.width, small.height);
+          const data = small.toDataURL("image/webp", 0.8);
+          if (data.startsWith("data:image/webp;base64,") && data.length < Math.min(110000, output.size))
+            preview = data.split(",")[1];
+        }
+      } catch { /* An optional preview must never block an upload. */ }
+    }
   } finally {
     bitmap.close();
   }
   if (!output) throw new Error("画像を圧縮できませんでした");
   const base = file.name.replace(/\.[^.]+$/, "") || "card";
-  return new File([output], `${base}.webp`, {
+  const fileForUpload = new File([output], `${base}.webp`, {
     type: "image/webp",
     lastModified: Date.now(),
   });
+  return { uploadImage: fileForUpload, preview };
 }
 
 function CardTile({
@@ -147,7 +165,7 @@ function CardTile({
         </b>
       ) : null}
       <img
-        src={card.imageUrl}
+        src={card.previewUrl ?? card.imageUrl}
         alt={`${card.name}のカード`}
         loading="lazy"
         decoding="async"
@@ -520,7 +538,7 @@ function AdminPack({
     setBusy(true);
     setBusyLabel("画像を最適化中…");
     try {
-      const uploadImage = await optimizeCardImage(image);
+      const { uploadImage, preview } = await optimizeCardImage(image);
       const uploadId = crypto.randomUUID();
       const totalChunks = Math.ceil(uploadImage.size / UPLOAD_CHUNK_BYTES);
       for (let index = 0; index < totalChunks; index++) {
@@ -564,6 +582,7 @@ function AdminPack({
           json,
           contentType: uploadImage.type,
           fileName: uploadImage.name,
+          preview,
         }),
       });
       const raw = await response.text();
@@ -1165,20 +1184,16 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
     setSocialSubpageOpen(false);
   }
   useEffect(() => {
-    router.prefetch("/settings");
-  }, [router]);
+    if (activeTab === "menu") router.prefetch("/settings");
+  }, [router, activeTab]);
+  const needsCatalog = activeTab === "admin" && (adminView === "cards" || adminView === "packs");
+  const [catalogRevision, invalidateCatalog] = useState(0);
   const load = useCallback(async () => {
-    const result = await refreshDashboard();
-    if (result?.session.role === "admin") {
-        const cardsResponse = await fetch("/api/admin/cards", {
-          cache: "no-store",
-        });
-        const cardsResult = await cardsResponse.json();
-        if (cardsResponse.ok) setCardCatalog(cardsResult.cards ?? []);
-    }
-  }, [refreshDashboard]);
+    await refreshDashboard();
+    if (needsCatalog) invalidateCatalog(revision => revision + 1);
+  }, [refreshDashboard, needsCatalog]);
   useEffect(() => {
-    if (dashboard?.session.role !== "admin" || cardCatalog.length) return;
+    if (dashboard.session.role !== "admin" || !needsCatalog) return;
     const controller = new AbortController();
     void fetch("/api/admin/cards", {
       cache: "no-store",
@@ -1194,9 +1209,9 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
         }
       });
     return () => controller.abort();
-  }, [cardCatalog.length, dashboard?.session.role]);
+  }, [needsCatalog, catalogRevision, dashboard.session.role]);
   useEffect(() => {
-    if (!dashboard || dashboard.session.role === "admin") return;
+    if (activeTab !== "menu" || dashboard.session.role === "admin") return;
     const controller=new AbortController();
     void fetch("/api/auth/google/status",{ cache:"no-store",signal:controller.signal })
       .then(async (response) => {
@@ -1206,9 +1221,9 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
       })
       .catch(() => undefined);
     return () => controller.abort();
-  }, [dashboard]);
+  }, [activeTab, dashboard.session.email, dashboard.session.role]);
   useEffect(() => {
-    if (!dashboard || dashboard.session.role !== "admin") return;
+    if (activeTab !== "menu" || dashboard.session.role !== "admin") return;
     const controller=new AbortController();
     void fetch("/api/admin/auth/google/status",{ cache:"no-store",signal:controller.signal })
       .then(async (response) => {
@@ -1218,7 +1233,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
       })
       .catch(() => undefined);
     return () => controller.abort();
-  }, [dashboard]);
+  }, [activeTab, dashboard.session.email, dashboard.session.role]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 3000);
@@ -1361,7 +1376,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
   const pendingUsers = dashboard.users.filter(
     (user) => user.role === "player" && user.status === "pending",
   );
-  const ownedIds = getOwnedIds(dashboard.collection);
+  const ownedIds = activeTab === "packs" ? getOwnedIds(dashboard.collection) : new Set<string>();
   const playerUsers = dashboard.users.filter((user) => user.role === "player");
   const normalizedUserSearch = userSearch.trim().toLocaleLowerCase();
   const isCleanupCandidate=(user:UserView) => !user.googleLinked && user.cardCount === 0 && user.friendCount === 0 && user.tradeCount === 0 && user.packOpeningCount === 0;
@@ -1400,9 +1415,6 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
     (total, card) => total + (card.quantity ?? 1),
     0,
   );
-  const managedCardCount = new Set(
-    dashboard.packs.flatMap((pack) => pack.cards.map((card) => card.id)),
-  ).size;
   const selectedCardList = selectedCardScope.length ? selectedCardScope : dashboard.collection;
 
   return (
