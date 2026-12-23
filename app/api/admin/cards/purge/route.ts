@@ -1,6 +1,6 @@
 import { auditStatement } from "@/app/audit";
 import { requireAdmin } from "@/app/server-auth";
-import { getImageStore } from "@/app/server-data";
+import { deleteCardImage } from "@/app/server-data";
 import { getRawDb } from "@/db";
 
 type PurgeCard={ id:string;name:string;imageKey:string };
@@ -62,7 +62,7 @@ export async function POST(request:Request) {
   ]);
   let imageDeleted=true;
   if (card.imageKey && !card.imageKey.startsWith("/")) {
-    try { await getImageStore().delete(card.imageKey); }
+    try { await deleteCardImage(card.imageKey); }
     catch { imageDeleted=false; }
   }
   return Response.json({ ok:true,imageDeleted,impact:currentImpact });

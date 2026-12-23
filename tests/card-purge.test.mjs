@@ -42,7 +42,7 @@ test("purge is admin-only, previews impact, protects active packs, and removes o
   assert.match(purge,/UPDATE pack_openings SET card_id=NULL/);
   assert.match(purge,/UPDATE pack_claims SET card_id=NULL/);
   assert.match(purge,/"card\.purge"/);
-  assert.match(purge,/getImageStore\(\)\.delete/);
+  assert.match(purge,/deleteCardImage\(card\.imageKey\)/);
   assert.match(normalCards,/パックまたはコレクションで使用中のカードは削除できません/);
 });
 

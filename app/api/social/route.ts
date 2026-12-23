@@ -1,6 +1,6 @@
 import { requireApprovedMember } from "@/app/server-auth";
 import { auditStatement } from "@/app/audit";
-import { getCollection, imageUrl } from "@/app/server-data";
+import { getCollections, publicCard } from "@/app/server-data";
 import { getRawDb } from "@/db";
 import type { SharedCard } from "@/app/types";
 
@@ -36,9 +36,13 @@ function pair(first:string,second:string) {
   return first < second ? [first,second] as const : [second,first] as const;
 }
 
-async function cardById(id:string) {
-  const row=await getRawDb().prepare(`SELECT id,name,position,country,team,rarity,series,image_key AS imageKey FROM cards WHERE id=?`).bind(id).first<CardRow>();
-  return row ? { ...row,imageUrl:imageUrl(row) } : null;
+async function getTradeCards(ids: string[]) {
+  const cards = new Map<string, SharedCard>();
+  if (!ids.length) return cards;
+  const rows = await getRawDb().prepare(`SELECT id,name,position,country,team,rarity,series,image_key AS imageKey
+    FROM cards WHERE id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify([...new Set(ids)])).all<CardRow>();
+  for (const card of rows.results) cards.set(card.id, publicCard(card));
+  return cards;
 }
 
 export async function GET(request:Request) {
@@ -48,7 +52,7 @@ export async function GET(request:Request) {
   if (new URL(request.url).searchParams.get("view") === "id") {
     return Response.json({ownFriendId:await ensureFriendId(db,member.email)}, {headers:{"Cache-Control":"private, no-store"}});
   }
-  const [ownFriendId,friendshipsResult,tradesResult]=await Promise.all([
+  const [ownFriendId,friendshipsResult,tradesResult]: [string, {results:FriendshipRow[]}, {results:TradeRow[]}] = await Promise.all([
     ensureFriendId(db,member.email),
     db.prepare(`SELECT user_a_email AS userAEmail,user_b_email AS userBEmail,requested_by AS requestedBy,status FROM friendships WHERE user_a_email=? OR user_b_email=? ORDER BY updated_at DESC`).bind(member.email,member.email).all<FriendshipRow>(),
     db.prepare(`SELECT id,proposer_email AS proposerEmail,recipient_email AS recipientEmail,offered_card_id AS offeredCardId,requested_card_id AS requestedCardId,status,created_at AS createdAt FROM trades WHERE proposer_email=? OR recipient_email=? ORDER BY created_at DESC LIMIT 30`).bind(member.email,member.email).all<TradeRow>(),
@@ -57,8 +61,8 @@ export async function GET(request:Request) {
     ...friendshipsResult.results.map((friendship) => friendship.userAEmail === member.email ? friendship.userBEmail : friendship.userAEmail),
     ...tradesResult.results.map((trade) => trade.proposerEmail === member.email ? trade.recipientEmail : trade.proposerEmail),
   ]));
-  const usersResult=relatedEmails.length
-    ? await db.prepare(`SELECT email,display_name AS displayName,avatar_key AS avatarKey,last_seen_at AS lastActiveAt FROM users WHERE status='approved' AND email IN (${relatedEmails.map(() => "?").join(",")})`).bind(...relatedEmails).all<UserRow>()
+  const usersResult: {results:UserRow[]} = relatedEmails.length
+    ? await db.prepare(`SELECT email,display_name AS displayName,avatar_key AS avatarKey,last_seen_at AS lastActiveAt FROM users WHERE status='approved' AND email IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(relatedEmails)).all<UserRow>()
     : { results:[] as UserRow[] };
   const names=new Map(usersResult.results.map((user) => [user.email,user.displayName]));
   const avatars=new Map(usersResult.results.map((user) => [user.email,user.avatarKey ? `/api/avatar/${encodeURIComponent(user.avatarKey)}` : null]));
@@ -72,13 +76,19 @@ export async function GET(request:Request) {
     return relationship ? [{ ...user,avatarUrl:avatarKey ? `/api/avatar/${encodeURIComponent(avatarKey)}` : null,relationship }] : [];
   });
   const friendPeople=people.filter((person) => person.relationship === "friend");
-  const friends=(await Promise.all(friendPeople.map(async (person) => ({ ...person,cards:await getCollection(person.email) })))).sort((first,second) => (second.lastActiveAt ?? 0)-(first.lastActiveAt ?? 0));
-  const trades=await Promise.all(tradesResult.results.map(async (trade) => {
+  const [collections, tradeCards] = await Promise.all([
+    getCollections(friendPeople.map(person => person.email)),
+    getTradeCards(tradesResult.results.flatMap(trade => [trade.offeredCardId, trade.requestedCardId])),
+  ]);
+  const friends=friendPeople.map(person => ({ ...person,cards:collections.get(person.email) ?? [] }))
+    .sort((first,second) => (second.lastActiveAt ?? 0)-(first.lastActiveAt ?? 0));
+  const trades=tradesResult.results.map(trade => {
     const incoming=trade.recipientEmail === member.email;
     const otherEmail=incoming ? trade.proposerEmail : trade.recipientEmail;
-    const [offeredCard,requestedCard]=await Promise.all([cardById(trade.offeredCardId),cardById(trade.requestedCardId)]);
+    const offeredCard=tradeCards.get(trade.offeredCardId) ?? null;
+    const requestedCard=tradeCards.get(trade.requestedCardId) ?? null;
     return { ...trade,direction:incoming ? "incoming" : "outgoing",otherEmail,otherName:names.get(otherEmail) ?? "参加者",otherAvatarUrl:avatars.get(otherEmail) ?? null,offeredCard,requestedCard };
-  }));
+  });
   return Response.json({ ownFriendId,people,friends,trades });
 }
 

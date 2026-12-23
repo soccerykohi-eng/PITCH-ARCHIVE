@@ -317,39 +317,24 @@ dialog.pa-box:not([open]) {
   margin-top: 12px;
 }
 .pa-splash {
-  display: none;
+  display:grid;
+  place-content:center;
+  justify-items:center;
+  min-height:100dvh;
+  gap:18px;
+  background:var(--pa-bg);
+  color:var(--pa-accent);
+  font:900 15px system-ui;
+  letter-spacing:.18em;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .pa-splash {
-    position: fixed;
-    inset: 0;
-    background: #080908;
-    z-index: 200;
-    display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 18px;
-    pointer-events: none;
-    animation: pa-fade 0.68s both;
-    color: var(--pa-accent);
-    font: 900 14px system-ui;
-    letter-spacing: 4px;
-  }
-  .pa-splash img {
-    width: 86px;
-    border-radius: 22px;
-    animation: pa-enter 0.32s ease-out;
-  }
-}
-@keyframes pa-fade {
-  0%,
-  54% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    visibility: hidden;
-  }
+.pa-splash img { border-radius:22px; }
+.pa-splash small { font:500 12px system-ui; letter-spacing:.06em; color:#b1b9aa; }
+.pa-card-loading { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; max-width:880px; margin:auto; padding:24px 16px; }
+.pa-card-loading i { border-radius:10px; aspect-ratio:5/7; background:#1b201a; }
+.pa-card-loading i:first-child, .pa-card-loading i:nth-child(2) { grid-column:1/-1; aspect-ratio:auto; height:44px; }
+.pa-card-loading i:first-child { width:46%; height:32px; margin-bottom:14px; }
+@media (prefers-reduced-motion:no-preference) {
+  .pa-splash small, .pa-card-loading i { animation:pa-pulse .9s ease alternate infinite; }
 }
 .pa-box {
   scrollbar-gutter: stable;
@@ -854,7 +839,9 @@ dialog.pa-box:not([open]) {
 .album-grid { display:grid; grid-template-columns:repeat(var(--cols,3),minmax(0,1fr)); gap:clamp(7px,2.2vw,15px); }
 .album-grid[data-columns="2"] { --cols:2; }
 .album-grid[data-columns="4"] { --cols:4; gap:6px; }
+.album-grid button { background:linear-gradient(130deg,#171c16,#242921,#171c16); }
 .album-grid > * {
+  content-visibility:auto;
   position:relative; width:100%; aspect-ratio:5/7; overflow:hidden; border-radius:clamp(7px,2.4vw,14px);
   background:#161916; isolation:isolate;
 }
