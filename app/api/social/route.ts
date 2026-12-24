@@ -1,5 +1,5 @@
 import { requireApprovedMember } from "@/app/server-auth";
-import { auditStatement } from "@/app/audit";
+
 import { getCollections, publicCard } from "@/app/server-data";
 import { getRawDb } from "@/db";
 import type { SharedCard } from "@/app/types";
@@ -45,6 +45,17 @@ async function getTradeCards(ids: string[]) {
   return cards;
 }
 
+// Evaluated within the same write transaction as creation or acceptance.
+const eligible = `
+  t.proposer_email<>t.recipient_email AND t.offered_card_id<>t.requested_card_id
+  AND (SELECT COUNT(*) FROM users WHERE email IN (t.proposer_email,t.recipient_email) AND status='approved')=2
+  AND EXISTS (SELECT 1 FROM friendships WHERE user_a_email=min(t.proposer_email,t.recipient_email)
+    AND user_b_email=max(t.proposer_email,t.recipient_email) AND status='accepted')
+  AND EXISTS (SELECT 1 FROM collection WHERE user_email=t.proposer_email AND card_id=t.offered_card_id AND quantity>0)
+  AND EXISTS (SELECT 1 FROM collection WHERE user_email=t.recipient_email AND card_id=t.requested_card_id AND quantity>0)
+  AND NOT EXISTS (SELECT 1 FROM collection WHERE user_email=t.proposer_email AND card_id=t.requested_card_id)
+  AND NOT EXISTS (SELECT 1 FROM collection WHERE user_email=t.recipient_email AND card_id=t.offered_card_id)`;
+
 export async function GET(request:Request) {
   const { member,response }=await requireApprovedMember();
   if (!member || response) return response;
@@ -55,7 +66,10 @@ export async function GET(request:Request) {
   const [ownFriendId,friendshipsResult,tradesResult]: [string, {results:FriendshipRow[]}, {results:TradeRow[]}] = await Promise.all([
     ensureFriendId(db,member.email),
     db.prepare(`SELECT user_a_email AS userAEmail,user_b_email AS userBEmail,requested_by AS requestedBy,status FROM friendships WHERE user_a_email=? OR user_b_email=? ORDER BY updated_at DESC`).bind(member.email,member.email).all<FriendshipRow>(),
-    db.prepare(`SELECT id,proposer_email AS proposerEmail,recipient_email AS recipientEmail,offered_card_id AS offeredCardId,requested_card_id AS requestedCardId,status,created_at AS createdAt FROM trades WHERE proposer_email=? OR recipient_email=? ORDER BY created_at DESC LIMIT 30`).bind(member.email,member.email).all<TradeRow>(),
+    db.prepare(`SELECT id,proposer_email AS proposerEmail,recipient_email AS recipientEmail,offered_card_id AS offeredCardId,requested_card_id AS requestedCardId,status,created_at AS createdAt FROM trades WHERE (proposer_email=?1 OR recipient_email=?2)
+      AND (status='pending' OR id IN (SELECT id FROM trades WHERE (proposer_email=?1 OR recipient_email=?2)
+        AND status<>'pending' ORDER BY updated_at DESC,id DESC LIMIT 10))
+      ORDER BY updated_at DESC,id DESC`).bind(member.email,member.email).all<TradeRow>(),
   ]);
   const relatedEmails=Array.from(new Set([
     ...friendshipsResult.results.map((friendship) => friendship.userAEmail === member.email ? friendship.userBEmail : friendship.userAEmail),
@@ -139,64 +153,63 @@ export async function POST(request:Request) {
     const offeredCardId=String(body?.offeredCardId ?? "");
     const requestedCardId=String(body?.requestedCardId ?? "");
     if (!targetEmail || !offeredCardId || !requestedCardId || offeredCardId === requestedCardId) return Response.json({ error:"交換するカードを確認してください" },{ status:400 });
-    const [userA,userB]=pair(member.email,targetEmail);
-    const friendship=await db.prepare("SELECT status FROM friendships WHERE user_a_email=? AND user_b_email=? AND status='accepted'").bind(userA,userB).first();
-    if (!friendship) return Response.json({ error:"フレンドとのみ交換できます" },{ status:403 });
-    const [offeredOwned,requestedOwned,alreadyRequested,alreadyOwned]=await Promise.all([
-      db.prepare("SELECT card_id FROM collection WHERE user_email=? AND card_id=?").bind(member.email,offeredCardId).first(),
-      db.prepare("SELECT card_id FROM collection WHERE user_email=? AND card_id=?").bind(targetEmail,requestedCardId).first(),
-      db.prepare("SELECT card_id FROM collection WHERE user_email=? AND card_id=?").bind(member.email,requestedCardId).first(),
-      db.prepare("SELECT card_id FROM collection WHERE user_email=? AND card_id=?").bind(targetEmail,offeredCardId).first(),
-    ]);
-    if (!offeredOwned || !requestedOwned) return Response.json({ error:"所持状況が変わったため申請できません" },{ status:409 });
-    if (alreadyRequested || alreadyOwned) return Response.json({ error:"どちらかがすでに交換後のカードを所持しています" },{ status:409 });
-    const duplicate=await db.prepare("SELECT id FROM trades WHERE proposer_email=? AND recipient_email=? AND offered_card_id=? AND requested_card_id=? AND status='pending'").bind(member.email,targetEmail,offeredCardId,requestedCardId).first();
-    if (duplicate) return Response.json({ error:"同じ交換を申請済みです" },{ status:409 });
-    await db.prepare("INSERT INTO trades (id,proposer_email,recipient_email,offered_card_id,requested_card_id,status,created_at,updated_at) VALUES (?,?,?,?,?,'pending',?,?)").bind(crypto.randomUUID(),member.email,targetEmail,offeredCardId,requestedCardId,now,now).run();
-    return Response.json({ ok:true });
+    const result=await db.prepare(`INSERT INTO trades
+      (id,proposer_email,recipient_email,offered_card_id,requested_card_id,status,created_at,updated_at)
+      SELECT ?,t.proposer_email,t.recipient_email,t.offered_card_id,t.requested_card_id,'pending',?,?
+      FROM (SELECT ? AS proposer_email,? AS recipient_email,? AS offered_card_id,? AS requested_card_id) t
+      WHERE ${eligible} AND NOT EXISTS (SELECT 1 FROM trades old WHERE old.status='pending' AND (
+        (old.proposer_email=t.proposer_email AND old.recipient_email=t.recipient_email
+          AND old.offered_card_id=t.offered_card_id AND old.requested_card_id=t.requested_card_id)
+        OR (old.proposer_email=t.recipient_email AND old.recipient_email=t.proposer_email
+          AND old.offered_card_id=t.requested_card_id AND old.requested_card_id=t.offered_card_id)))`)
+      .bind(crypto.randomUUID(),now,now,member.email,targetEmail,offeredCardId,requestedCardId).run();
+    if (!result.meta.changes) return Response.json({error:"申請済みか、フレンドまたはカードの状況が変わっています"},{status:409});
+    return Response.json({ok:true});
   }
 
   const tradeId=String(body?.tradeId ?? "");
   if (action === "trade.accept") {
-    const trade=await db.prepare(`SELECT id,proposer_email AS proposerEmail,recipient_email AS recipientEmail,offered_card_id AS offeredCardId,requested_card_id AS requestedCardId,status FROM trades WHERE id=?`).bind(tradeId).first<TradeRow>();
-    if (!trade || trade.recipientEmail !== member.email || trade.status !== "pending") return Response.json({ error:"承認できる交換申請がありません" },{ status:409 });
-    const [userA,userB]=pair(trade.proposerEmail,trade.recipientEmail);
-    const [friendship,offeredOwned,requestedOwned,proposerAlreadyOwns,recipientAlreadyOwns]=await Promise.all([
-      db.prepare("SELECT status FROM friendships WHERE user_a_email=? AND user_b_email=? AND status='accepted'").bind(userA,userB).first(),
-      db.prepare("SELECT quantity FROM collection WHERE user_email=? AND card_id=?").bind(trade.proposerEmail,trade.offeredCardId).first<{ quantity:number }>(),
-      db.prepare("SELECT quantity FROM collection WHERE user_email=? AND card_id=?").bind(trade.recipientEmail,trade.requestedCardId).first<{ quantity:number }>(),
-      db.prepare("SELECT card_id FROM collection WHERE user_email=? AND card_id=?").bind(trade.proposerEmail,trade.requestedCardId).first(),
-      db.prepare("SELECT card_id FROM collection WHERE user_email=? AND card_id=?").bind(trade.recipientEmail,trade.offeredCardId).first(),
-    ]);
-    if (!friendship || !offeredOwned || !requestedOwned || proposerAlreadyOwns || recipientAlreadyOwns) {
-      await db.prepare("UPDATE trades SET status='cancelled',updated_at=? WHERE id=? AND status='pending'").bind(now,tradeId).run();
-      return Response.json({ error:"所持状況が変わったため、この交換は無効になりました" },{ status:409 });
-    }
-    const depletedCardIds=[offeredOwned.quantity===1 ? trade.offeredCardId : null,requestedOwned.quantity===1 ? trade.requestedCardId : null].filter((id):id is string => Boolean(id));
-    const transferStatements=[
-      db.prepare("UPDATE collection SET quantity=quantity-1 WHERE user_email=? AND card_id=? AND quantity>1").bind(trade.proposerEmail,trade.offeredCardId),
-      db.prepare("DELETE FROM collection WHERE user_email=? AND card_id=? AND quantity=1").bind(trade.proposerEmail,trade.offeredCardId),
-      db.prepare("UPDATE collection SET quantity=quantity-1 WHERE user_email=? AND card_id=? AND quantity>1").bind(trade.recipientEmail,trade.requestedCardId),
-      db.prepare("DELETE FROM collection WHERE user_email=? AND card_id=? AND quantity=1").bind(trade.recipientEmail,trade.requestedCardId),
-      db.prepare("INSERT INTO collection (user_email,card_id,quantity,source_pack_id,acquired_at) VALUES (?,?,1,NULL,?)").bind(trade.proposerEmail,trade.requestedCardId,now),
-      db.prepare("INSERT INTO collection (user_email,card_id,quantity,source_pack_id,acquired_at) VALUES (?,?,1,NULL,?)").bind(trade.recipientEmail,trade.offeredCardId,now),
-      db.prepare("UPDATE trades SET status='accepted',updated_at=? WHERE id=? AND status='pending'").bind(now,tradeId),
-      auditStatement(db,member.email,"trade.accept","trade",tradeId,`${trade.offeredCardId} ⇄ ${trade.requestedCardId}`),
+    const trade=await db.prepare(`SELECT proposer_email AS proposerEmail,recipient_email AS recipientEmail,
+      offered_card_id AS offeredCardId,requested_card_id AS requestedCardId FROM trades
+      WHERE id=? AND recipient_email=? AND status='pending'`).bind(tradeId,member.email).first<TradeRow>();
+    if (!trade) return Response.json({error:"承認できる交換申請がありません"},{status:409});
+    const {proposerEmail:a,recipientEmail:b,offeredCardId:x,requestedCardId:y}=trade;
+    // The receipt exists only if this batch won the pending trade. Every transfer
+    // is gated by this unique receipt. Any failure rolls back the entire D1 batch.
+    const receipt=crypto.randomUUID();
+    const won="EXISTS (SELECT 1 FROM audit_logs WHERE id=?)";
+    const give=(owner:string,card:string)=>[
+      db.prepare(`DELETE FROM card_showcase WHERE user_email=? AND card_id=? AND ${won}
+        AND EXISTS (SELECT 1 FROM collection WHERE user_email=? AND card_id=? AND quantity=1)`)
+        .bind(owner,card,receipt,owner,card),
+      db.prepare(`DELETE FROM collection WHERE user_email=? AND card_id=? AND quantity=1 AND ${won}`).bind(owner,card,receipt),
+      db.prepare(`UPDATE collection SET quantity=quantity-1 WHERE user_email=? AND card_id=? AND quantity>1 AND ${won}`).bind(owner,card,receipt),
     ];
-    if (depletedCardIds.length) {
-      const placeholders=depletedCardIds.map(() => "?").join(",");
-      transferStatements.push(db.prepare(`UPDATE trades SET status='cancelled',updated_at=? WHERE id<>? AND status='pending' AND (offered_card_id IN (${placeholders}) OR requested_card_id IN (${placeholders}))`).bind(now,tradeId,...depletedCardIds,...depletedCardIds));
-    }
-    await db.batch(transferStatements);
-    return Response.json({ ok:true });
+    const receive=(owner:string,card:string)=>db.prepare(`INSERT INTO collection
+      (user_email,card_id,quantity,source_pack_id,acquired_at) SELECT ?,?,1,NULL,? WHERE ${won}`).bind(owner,card,now,receipt);
+    const [claim]=await db.batch([
+      db.prepare(`INSERT INTO audit_logs (id,actor_email,action,target_type,target_id,detail,created_at)
+        SELECT ?,?,'trade.accept','trade',t.id,?,? FROM trades t WHERE t.id=? AND t.status='pending'
+        AND t.proposer_email=? AND t.recipient_email=? AND t.offered_card_id=? AND t.requested_card_id=? AND ${eligible}`)
+        .bind(receipt,b,`${x} ⇄ ${y}`,now,tradeId,a,b,x,y),
+      db.prepare(`UPDATE trades SET status=CASE WHEN ${won} THEN 'accepted' ELSE 'cancelled' END,updated_at=?
+        WHERE id=? AND recipient_email=? AND status='pending'`).bind(receipt,now,tradeId,b),
+      ...give(a,x), ...give(b,y), receive(a,y), receive(b,x),
+      db.prepare(`UPDATE trades AS t SET status='cancelled',updated_at=? WHERE status='pending' AND ${won}
+        AND (t.proposer_email IN (?,?) OR t.recipient_email IN (?,?))
+        AND (t.offered_card_id IN (?,?) OR t.requested_card_id IN (?,?))
+        AND NOT (${eligible})`).bind(now,receipt,a,b,a,b,x,y,x,y),
+    ]);
+    if (!claim.meta.changes) return Response.json({error:"交換条件が変わったため成立しませんでした"},{status:409});
+    return Response.json({ok:true});
   }
   if (action === "trade.decline" || action === "trade.cancel") {
     const ownerColumn=action === "trade.decline" ? "recipient_email" : "proposer_email";
     const nextStatus=action === "trade.decline" ? "declined" : "cancelled";
-    const trade=await db.prepare("SELECT proposer_email AS proposerEmail,recipient_email AS recipientEmail,status FROM trades WHERE id=?").bind(tradeId).first<{ proposerEmail:string;recipientEmail:string;status:string }>();
-    if (!trade || trade.status !== "pending" || (action === "trade.decline" ? trade.recipientEmail : trade.proposerEmail) !== member.email) return Response.json({ error:"操作できる交換申請がありません" },{ status:409 });
-    await db.prepare(`UPDATE trades SET status=?,updated_at=? WHERE id=? AND ${ownerColumn}=? AND status='pending'`).bind(nextStatus,now,tradeId,member.email).run();
-    return Response.json({ ok:true });
+    const result=await db.prepare(`UPDATE trades SET status=?,updated_at=? WHERE id=? AND ${ownerColumn}=? AND status='pending'`)
+      .bind(nextStatus,now,tradeId,member.email).run();
+    if (!result.meta.changes) return Response.json({error:"操作できる交換申請がありません"},{status:409});
+    return Response.json({ok:true});
   }
-  return Response.json({ error:"操作を確認してください" },{ status:400 });
+  return Response.json({error:"操作を確認してください"},{status:400});
 }
