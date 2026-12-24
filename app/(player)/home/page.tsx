@@ -97,19 +97,6 @@ export default function Home() {
           受信トレード <b>{d.trades ?? 0}</b>
         </Link>
       </div>
-      <section className="pa-panel">
-        <h2>お知らせ</h2>
-        {d.news?.length ? (
-          d.news.map((n, i) => (
-            <details key={i}>
-              <summary>{n.title}</summary>
-              <p>{n.message}</p>
-            </details>
-          ))
-        ) : (
-          <p>新しいお知らせはありません</p>
-        )}
-      </section>
       {collection.length > 0 && (
         <section>
           <h2>最近獲得したカード</h2>

@@ -324,10 +324,6 @@ dialog.collection-viewer:not([open]) { display:none; }
 .pa-recent button {
   flex: 0 0 25%;
 }
-.pa-home summary {
-  padding-top: 10px;
-  cursor: pointer;
-}
 @keyframes pa-pulse {
   to {
     opacity: 0.38;
