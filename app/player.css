@@ -1639,3 +1639,19 @@ dialog.pa-fan-editor {
   .pa-friend-request-person { grid-template-columns: 36px minmax(0,1fr) auto; gap: 7px; }
   .pa-friend-request-person .person-avatar { width: 36px; height: 36px; }
 }
+
+.admin-pack-commandbar button.revive-pack {
+  background: var(--pa-accent);
+  color: var(--pa-bg);
+  font-weight: 800;
+  min-height: 44px;
+  font-size: 14px;
+}
+.pa-action-dialog .revive-days {
+  background: var(--pa-bg);
+  color: var(--pa-text-1);
+  border: 1px solid var(--pa-border-strong);
+  border-radius: 12px;
+  padding: 10px;
+  font-size: 16px;
+}
