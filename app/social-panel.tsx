@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { ArrowLeftRight, Check, ChevronRight, Search, Send, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { SharedCard } from "./types";
 import NativeBackButton from "./components/native-back-button";
+import { tradeCardSides, tradeSections, type Trade, type TradeTab } from "./trade-display";
 
 type Person = {
   email: string;
@@ -24,24 +26,13 @@ type Person = {
   lastActiveAt?: number | null;
 };
 type Friend = Person & { showcase?: string[]; cards: SharedCard[] };
-type Trade = {
-  id: string;
-  direction: "incoming" | "outgoing";
-  otherEmail: string;
-  otherName: string;
-  otherAvatarUrl: string | null;
-  status: "pending" | "accepted" | "declined" | "cancelled";
-  createdAt: number;
-  offeredCard: SharedCard | null;
-  requestedCard: SharedCard | null;
-};
 type SocialData = { ownFriendId: string; people: Person[]; friends: Friend[]; trades: Trade[] };
 
 function MiniCard({ card, selected, onClick }: { card: SharedCard; selected?: boolean; onClick?: () => void }) {
   const body = (
     <>
       <i>{selected ? "✓" : ""}</i>
-      <img src={card.imageUrl} alt={`${card.name}のカード`} loading="lazy" decoding="async" />
+      <img src={card.previewUrl || card.imageUrl} alt={`${card.name}のカード`} loading="lazy" decoding="async" />
       <span>
         <strong>{card.name}</strong>
         <small>
@@ -52,7 +43,7 @@ function MiniCard({ card, selected, onClick }: { card: SharedCard; selected?: bo
     </>
   );
   return onClick ? (
-    <button type="button" className={`social-card ${selected ? "is-selected" : ""}`} onClick={onClick}>
+    <button type="button" className={`social-card ${selected ? "is-selected" : ""}`} aria-pressed={Boolean(selected)} onClick={onClick}>
       {body}
     </button>
   ) : (
@@ -319,108 +310,102 @@ function FriendRequests({
   );
 }
 
+const statusLabels = { pending: "返事待ち", accepted: "成立", declined: "辞退", cancelled: "取消" };
+
+function TradePair({ give, receive }: { give?: SharedCard | null; receive?: SharedCard | null }) {
+  return (
+    <div className="pa-trade-pair">
+      <div>
+        <span>あなたが渡す</span>
+        {give ? <MiniCard card={give} /> : <div className="pa-trade-unavailable">カードを確認できません</div>}
+      </div>
+      <ArrowLeftRight size={22} aria-hidden="true" />
+      <div>
+        <span>あなたが受け取る</span>
+        {receive ? <MiniCard card={receive} /> : <div className="pa-trade-unavailable">カードを確認できません</div>}
+      </div>
+    </div>
+  );
+}
+
 function TradeList({
   trades,
   busy,
-  onAct,
+  tab,
+  onTab,
+  hasFriends,
+  onNew,
+  onDecision,
   onAccept,
   ownCards,
 }: {
   ownCards: SharedCard[];
   trades: Trade[];
   busy: boolean;
-  onAct: (payload: Record<string, unknown>, message: string) => void;
+  tab: TradeTab;
+  onTab: (tab: TradeTab) => void;
+  hasFriends: boolean;
+  onNew: () => void;
+  onDecision: (trade: Trade) => void;
   onAccept: (trade: Trade) => void;
 }) {
-  const pending = trades.filter((t) => t.status === "pending"),
-    history = trades.filter((t) => t.status !== "pending").slice(0, 10);
+  const sections = tradeSections(trades);
+  const items = sections[tab];
   return (
-    <div className="trade-home">
-      <section className="social-section">
-        <div className="social-section-head">
-          <div>
-            <span>ACTIVE</span>
-            <h3>進行中</h3>
-          </div>
-          <b>{pending.length}</b>
+    <div className="trade-home pa-trade-inbox">
+      <div className="pa-trade-heading">
+        <h3>トレード申請</h3>
+        <Button disabled={busy || !hasFriends} onClick={onNew}><Plus size={17} /> 新規申請</Button>
+      </div>
+      <div className="pa-trade-tabs" aria-label="トレード申請の種類">
+        {(["incoming", "outgoing", "history"] as const).map((key, i) => (
+          <button key={key} aria-pressed={tab === key} onClick={() => onTab(key)}>
+            {["受信", "送信", "履歴"][i]} <b>{sections[key].length}</b>
+          </button>
+        ))}
+      </div>
+      {items.length ? <div className="pa-trade-list">
+        {items.map(trade => {
+          const received = trade.direction === "incoming";
+          const pending = trade.status === "pending";
+          const { give, receive } = tradeCardSides(trade);
+          const ownedGive = ownCards.find(c => c.id === give?.id);
+          return (
+            <article className="pa-trade-request" key={trade.id}>
+              <div className="pa-trade-person">
+                <PersonAvatar person={{ displayName: trade.otherName, avatarUrl: trade.otherAvatarUrl }} />
+                <div>
+                  <strong>{trade.otherName}</strong>
+                  <small>{new Date(trade.createdAt).toLocaleDateString("ja-JP")} · {received ? "受信" : "送信"}</small>
+                </div>
+                <span className="pa-trade-status" data-status={trade.status} data-incoming={received}>
+                  {pending && received ? "確認待ち" : statusLabels[trade.status]}
+                </span>
+              </div>
+              <TradePair give={pending ? ownedGive ?? give : give} receive={receive} />
+              {pending && !ownedGive && <p className="pa-trade-warning">渡すカードの所持状況が変わっています。申請内容を確認してください。</p>}
+              {pending && (
+                <div className="pa-trade-row-actions">
+                  {received ? (
+                    <>
+                      <Button variant="outline" disabled={busy} onClick={() => onDecision(trade)}>辞退</Button>
+                      <Button disabled={busy || !give || !receive || !ownedGive} onClick={() => onAccept(trade)}>内容を確認 <ChevronRight size={17} /></Button>
+                    </>
+                  ) : (
+                    <Button variant="outline" disabled={busy} onClick={() => onDecision(trade)}>申請を取り消す</Button>
+                  )}
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div> : (
+        <div className="pa-trade-empty">
+          <ArrowLeftRight size={28} aria-hidden="true" />
+          <strong>{tab === "incoming" ? "受信した申請はありません" : tab === "outgoing" ? "返事待ちの申請はありません" : "トレード履歴はありません"}</strong>
+          {!hasFriends && <p>フレンドを追加するとトレードを申請できます。</p>}
         </div>
-        {pending.length ? (
-          <div className="trade-list">
-            {pending.map((trade) => {
-              const give = trade.direction === "incoming" ? trade.requestedCard : trade.offeredCard,
-                get = trade.direction === "incoming" ? trade.offeredCard : trade.requestedCard;
-              return (
-                <article className="trade-row" key={trade.id}>
-                  <div className="trade-name">
-                    <span>{trade.direction === "incoming" ? "受信" : "送信中"}</span>
-                    <strong>{trade.otherName}</strong>
-                  </div>
-                  <div className="trade-cards">
-                    <div>
-                      <small>あなたが受け取る</small>
-                      {get ? <MiniCard card={get} /> : null}
-                    </div>
-                    <b>⇄</b>
-                    <div>
-                      <small>あなたが渡す</small>
-                      {give ? <MiniCard card={ownCards.find((c) => c.id === give.id) ?? give} /> : null}
-                    </div>
-                  </div>
-                  <div className="trade-actions">
-                    {trade.direction === "incoming" ? (
-                      <>
-                        <Button
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() =>
-                            onAct({ action: "trade.decline", tradeId: trade.id }, "交換申請を辞退しました")
-                          }
-                        >
-                          辞退
-                        </Button>
-                        <Button disabled={busy} onClick={() => onAccept(trade)}>
-                          内容を確認
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => onAct({ action: "trade.cancel", tradeId: trade.id }, "交換申請を取り消しました")}
-                      >
-                        取消
-                      </Button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="social-empty boxed">進行中のトレードはありません</p>
-        )}
-      </section>
-      {history.length ? (
-        <section className="social-section trade-history">
-          <div className="social-section-head">
-            <div>
-              <span>HISTORY</span>
-              <h3>履歴</h3>
-            </div>
-          </div>
-          {history.map((trade) => (
-            <div key={trade.id}>
-              <span>
-                {trade.otherName}
-                <br />
-                提供：{(trade.direction === "incoming" ? trade.requestedCard : trade.offeredCard)?.name} → 受取：
-                {(trade.direction === "incoming" ? trade.offeredCard : trade.requestedCard)?.name}
-              </span>
-              <small>{trade.status === "accepted" ? "成立" : trade.status === "declined" ? "辞退" : "取消"}</small>
-            </div>
-          ))}
-        </section>
-      ) : null}
+      )}
     </div>
   );
 }
@@ -438,27 +423,33 @@ function CardPicker({
 }) {
   const [search, setSearch] = useState(""),
     [rarity, setRarity] = useState("ALL");
+  const normalize = (text: string) => text.normalize("NFKC").trim().toLowerCase();
   const shown = cards.filter(
     (card) =>
       (rarity === "ALL" || card.rarity === rarity) &&
-      (!search || `${card.name} ${card.team} ${card.series}`.toLowerCase().includes(search.toLowerCase())),
+      normalize(`${card.name} ${card.team} ${card.series}`).includes(normalize(search)),
   );
   return (
-    <div className="trade-picker-step">
+    <div className="trade-picker-step pa-trade-picker">
       <h2>{title}</h2>
-      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="カードを検索" />
+      <div className="pa-trade-search">
+        <Search size={19} aria-hidden="true" />
+        <Input type="search" aria-label="カードを検索" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="選手名・クラブ・シリーズ" />
+      </div>
       <div className="trade-rarity-chips">
         {["ALL", "CORE", "RARE", "ELITE", "ICON"].map((item) => (
           <button
             type="button"
+            aria-pressed={rarity === item}
             className={rarity === item ? "is-active" : ""}
             key={item}
             onClick={() => setRarity(item)}
           >
-            {item}
+            {item === "ALL" ? "すべて" : item}
           </button>
         ))}
       </div>
+      <p className="pa-trade-card-count">{shown.length}件 / {cards.length}種類</p>
       <div className="trade-picker-grid">
         {!shown.length && (
           <p className="social-empty">{cards.length ? "該当するカードがありません" : "交換できるカードがありません"}</p>
@@ -470,6 +461,7 @@ function CardPicker({
     </div>
   );
 }
+
 function TradeComposer({
   friend,
   ownCards,
@@ -486,60 +478,85 @@ function TradeComposer({
   const [step, setStep] = useState(1),
     [offerId, setOfferId] = useState(""),
     [requestId, setRequestId] = useState("");
+  const page = useRef<HTMLElement>(null);
   const owned = new Set(ownCards.map((c) => c.id)),
     theirs = new Set(friend.cards.map((c) => c.id));
   const offers = ownCards.filter((c) => !theirs.has(c.id) && (c.quantity ?? 1) > 0);
   const requests = friend.cards.filter((c) => !owned.has(c.id) && (c.quantity ?? 1) > 0);
   const offer = offers.find((c) => c.id === offerId),
     request = requests.find((c) => c.id === requestId);
+  const selected = step === 1 ? offer : request;
   const goBack = step === 1 ? onBack : () => setStep(step - 1);
+  const canContinue = step === 1 ? Boolean(offer) : Boolean(offer && request);
+  useEffect(() => {
+    page.current?.scrollTo({ top: 0 });
+    page.current?.querySelector("header")?.scrollIntoView({ block: "nearest" });
+  }, [step]);
   return (
-    <section className="native-subpage trade-composer">
+    <section ref={page} className={`native-subpage trade-composer pa-trade-composer ${step < 3 ? "has-selection-footer" : ""}`}>
       <header>
-        <strong>トレード</strong>
+        <strong>トレード申請</strong>
         <span>STEP {step} / 3</span>
       </header>
+      <div className="pa-trade-recipient">
+        <PersonAvatar person={friend} />
+        <div><small>申請先</small><strong>{friend.displayName}</strong></div>
+      </div>
+      <ol className="pa-trade-steps">
+        {["渡すカード", "受け取るカード", "確認"].map((label, i) => (
+          <li key={label} aria-current={step === i + 1 ? "step" : undefined} data-complete={step > i + 1}>
+            <span>{step > i + 1 ? <Check size={15} aria-hidden="true" /> : i + 1}</span>{label}
+          </li>
+        ))}
+      </ol>
       {step === 1 ? (
-        <CardPicker title="あなたが渡すカードを選ぶ" cards={offers} selected={offerId} onSelect={setOfferId} />
+        <CardPicker key="offer" title="あなたが渡すカードを選ぶ" cards={offers} selected={offerId} onSelect={setOfferId} />
       ) : step === 2 ? (
-        <CardPicker
-          key="request"
-          title="受け取りたいカードを選ぶ"
-          cards={requests}
-          selected={requestId}
-          onSelect={setRequestId}
-        />
+        <>
+          {!offer && <p className="pa-trade-warning" role="alert">選択したカードの所持状況が変わりました。戻って選び直してください。</p>}
+          <CardPicker
+            key="request"
+            title="受け取りたいカードを選ぶ"
+            cards={requests}
+            selected={requestId}
+            onSelect={setRequestId}
+          />
+        </>
       ) : (
-        <div className="trade-review">
-          <p className="section-kicker">TRADE REVIEW</p>
+        <div className="pa-trade-review">
           <h2>トレード確認</h2>
-          <section>
-            <span>あなたが渡す</span>
-            {offer ? <MiniCard card={offer} /> : null}
-          </section>
-          <b>⇅</b>
-          <section>
-            <span>あなたが受け取る</span>
-            {request ? <MiniCard card={request} /> : null}
-          </section>
+          {offer && (offer.quantity ?? 1) === 1 && <p className="pa-trade-warning" role="alert">渡すカードは最後の1枚です。成立すると手元に残りません。</p>}
+          <TradePair give={offer} receive={request} />
+          <div className="pa-trade-edit">
+            <button disabled={busy} onClick={() => setStep(1)}>渡すカードを変更</button>
+            <button disabled={busy} onClick={() => setStep(2)}>受け取るカードを変更</button>
+          </div>
           {!offer || !request ? (
-            <p role="alert">所持状況が変わりました。戻って選び直してください。</p>
+            <p className="pa-trade-warning" role="alert">所持状況が変わりました。選び直してください。</p>
           ) : (
-            <>
-              <p>{friend.displayName}さんへ送信します</p>
-              {(offer.quantity ?? 1) === 1 && <p role="alert">最後の1枚です。成立すると手元に残りません。</p>}
-            </>
+            <p className="pa-trade-note">相手が承認すると交換が成立します。成立するまでは申請を取り消せます。</p>
           )}
         </div>
       )}
-      <div className="trade-composer-actions">
-        <NativeBackButton onClick={goBack} />
+      <div className="trade-composer-actions pa-trade-footer">
+        {step < 3 && (
+          <div className="pa-trade-selection" role="status">
+            {selected ? (
+              <>
+                <img src={selected.previewUrl || selected.imageUrl} alt="" />
+                <div><small>{step === 1 ? "渡すカード" : "受け取るカード"} ・ {step === 1 ? "自分が" : "相手が"}{selected.quantity ?? 1}枚所持</small><strong>{selected.name}</strong></div>
+                <Check size={21} aria-hidden="true" />
+              </>
+            ) : <span>{step === 1 ? "渡す" : "受け取る"}カードを1枚選択してください</span>}
+          </div>
+        )}
+        <NativeBackButton disabled={busy} onClick={goBack} />
         <Button
           className="subpage-primary"
-          disabled={busy || (step === 1 && !offer) || (step === 2 && !request) || (step === 3 && (!offer || !request))}
+          disabled={busy || !canContinue}
           onClick={() => (step < 3 ? setStep(step + 1) : offer && request && onSubmit(offer, request))}
         >
-          {step === 3 ? `${friend.displayName}さんに提案する` : "次へ"}
+          {busy ? "送信中…" : step === 3 ? <><Send size={17} /> 申請を送信</> : <>次へ <ChevronRight size={17} /></>}
         </Button>
       </div>
     </section>
@@ -561,6 +578,10 @@ export default function SocialPanel({
   initialView?: "friends" | "requests" | "trades";
 }) {
   const [query, search] = useState("");
+  const [recipientQuery, searchRecipient] = useState("");
+  const [choosingFriend, setChoosingFriend] = useState(false);
+  const [tradeTab, setTradeTab] = useState<TradeTab>("incoming");
+  const [decision, setDecision] = useState<Trade | null>(null);
   const [data, setData] = useState<SocialData | null>(null),
     [busy, setBusy] = useState(false),
     [view, setView] = useState<"friends" | "requests" | "trades">(initialView),
@@ -587,6 +608,7 @@ export default function SocialPanel({
       setData(result);
       setFriend((old) => (old ? (result.friends.find((f: Friend) => f.email === old.email) ?? null) : null));
       setTradeFriend((old) => (old ? (result.friends.find((f: Friend) => f.email === old.email) ?? null) : null));
+      setDecision((old) => old ? result.trades.find((t: Trade) => t.id === old.id && t.status === "pending") ?? null : null);
       setAccept((old) =>
         old ? (result.trades.find((t: Trade) => t.id === old.id && t.status === "pending") ?? null) : null,
       );
@@ -619,7 +641,7 @@ export default function SocialPanel({
       current.current = null;
     };
   }, [load, view]);
-  const subpage = Boolean(friend || tradeFriend);
+  const subpage = Boolean(friend || tradeFriend || choosingFriend);
   useEffect(() => onSubpageChange?.(subpage), [subpage, onSubpageChange]);
   async function act(payload: Record<string, unknown>, message: string) {
     if (sending.current) return false;
@@ -680,9 +702,25 @@ export default function SocialPanel({
               requestedCardId: request.id,
             },
             "交換申請を送りました",
-          ).then((ok) => ok && setTradeFriend(null))
+          ).then((ok) => {
+            if (ok) {
+              setTradeFriend(null);
+              setFriend(null);
+              setChoosingFriend(false);
+              setTradeTab("outgoing");
+              setView("trades");
+            }
+          })
         }
       />
+    );
+  if (choosingFriend)
+    return (
+      <section className="native-subpage pa-trade-recipient-picker">
+        <header><strong>申請先を選ぶ</strong></header>
+        <SocialHome data={data} catalogIds={catalogIds} query={recipientQuery} search={searchRecipient} onFriend={setTradeFriend} />
+        <div className="native-back-footer"><NativeBackButton onClick={() => setChoosingFriend(false)} /></div>
+      </section>
     );
   const requestCount = data.people.filter((p) => p.relationship === "incoming").length,
     pending = data.trades.filter((t) => t.status === "pending" && t.direction === "incoming").length;
@@ -718,7 +756,11 @@ export default function SocialPanel({
           ownCards={ownCards}
           trades={data.trades}
           busy={busy}
-          onAct={(p, m) => void act(p, m)}
+          tab={tradeTab}
+          onTab={setTradeTab}
+          hasFriends={data.friends.length > 0}
+          onNew={() => { searchRecipient(""); setChoosingFriend(true); }}
+          onDecision={setDecision}
           onAccept={setAccept}
         />
       )}
@@ -742,7 +784,24 @@ export default function SocialPanel({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <AlertDialog open={Boolean(accept)} onOpenChange={(open) => !open && setAccept(null)}>
+      <AlertDialog open={Boolean(decision)} onOpenChange={open => !open && !busy && setDecision(null)}>
+        <AlertDialogContent className="pa-action-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{decision?.direction === "incoming" ? "この申請を辞退しますか？" : "申請を取り消しますか？"}</AlertDialogTitle>
+            <AlertDialogDescription>{decision?.otherName}さんとの交換申請が終了します。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>戻る</AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={event => {
+              event.preventDefault();
+              if (decision) void act({ action: decision.direction === "incoming" ? "trade.decline" : "trade.cancel", tradeId: decision.id },
+                decision.direction === "incoming" ? "交換申請を辞退しました" : "交換申請を取り消しました")
+                .then(ok => { if (ok) setDecision(null); });
+            }}>{busy ? "処理中…" : decision?.direction === "incoming" ? "辞退する" : "取り消す"}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={Boolean(accept)} onOpenChange={(open) => !open && !busy && setAccept(null)}>
         <AlertDialogContent className="pa-action-dialog">
           <AlertDialogHeader>
             <AlertDialogTitle>このトレードを成立させますか？</AlertDialogTitle>
@@ -753,30 +812,18 @@ export default function SocialPanel({
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {accept ? (
-            <div className="accept-trade-summary">
-              <div>
-                <span>あなたが渡す</span>
-                {accept.requestedCard ? <MiniCard card={accept.requestedCard} /> : null}
-              </div>
-              <b aria-hidden="true">⇄</b>
-              <div>
-                <span>あなたが受け取る</span>
-                {accept.offeredCard ? <MiniCard card={accept.offeredCard} /> : null}
-              </div>
-            </div>
-          ) : null}
+          {accept && <TradePair give={ownCards.find(c => c.id === accept.requestedCard?.id) ?? accept.requestedCard} receive={accept.offeredCard} />}
           <AlertDialogFooter>
-            <AlertDialogCancel>戻る</AlertDialogCancel>
+            <AlertDialogCancel disabled={busy}>戻る</AlertDialogCancel>
             <AlertDialogAction
-              disabled={busy}
-              onClick={() => {
-                if (accept)
-                  void act({ action: "trade.accept", tradeId: accept.id }, "✓ TRADE COMPLETE — カードを交換しました");
-                setAccept(null);
+              disabled={busy || !accept?.offeredCard || !accept?.requestedCard || !ownCards.some(c => c.id === accept.requestedCard?.id)}
+              onClick={event => {
+                event.preventDefault();
+                if (accept) void act({ action: "trade.accept", tradeId: accept.id }, "✓ TRADE COMPLETE — カードを交換しました")
+                  .then(ok => { if (ok) setAccept(null); });
               }}
             >
-              交換を確定
+              {busy ? "処理中…" : "交換を確定"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
