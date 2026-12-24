@@ -90,11 +90,26 @@ export async function GET(request:Request) {
     return relationship ? [{ ...user,avatarUrl:avatarKey ? `/api/avatar/${encodeURIComponent(avatarKey)}` : null,relationship }] : [];
   });
   const friendPeople=people.filter((person) => person.relationship === "friend");
-  const [collections, tradeCards] = await Promise.all([
+  const [collections, tradeCards, showcase] = await Promise.all([
     getCollections(friendPeople.map(person => person.email)),
     getTradeCards(tradesResult.results.flatMap(trade => [trade.offeredCardId, trade.requestedCardId])),
+    db.prepare(`SELECT owner,id FROM (
+      SELECT s.user_email AS owner,s.card_id AS id,
+        ROW_NUMBER() OVER (PARTITION BY s.user_email ORDER BY s.sort_order,s.card_id) AS slot
+      FROM card_showcase s JOIN collection c ON c.user_email=s.user_email AND c.card_id=s.card_id
+      WHERE c.quantity>0 AND s.user_email IN (SELECT value FROM json_each(?))
+    ) WHERE slot<=3 ORDER BY slot`).bind(JSON.stringify(friendPeople.map(p=>p.email))).all<{owner:string;id:string}>(),
   ]);
-  const friends=friendPeople.map(person => ({ ...person,cards:collections.get(person.email) ?? [] }))
+  const featured = new Map<string, string[]>();
+  for (const {owner,id} of showcase.results) {
+    if (!featured.has(owner)) featured.set(owner, []);
+    featured.get(owner)!.push(id);
+  }
+  const friends=friendPeople.map(person => ({
+    ...person,
+    showcase: featured.get(person.email) ?? [],
+    cards: collections.get(person.email) ?? [],
+  }))
     .sort((first,second) => (second.lastActiveAt ?? 0)-(first.lastActiveAt ?? 0));
   const trades=tradesResult.results.map(trade => {
     const incoming=trade.recipientEmail === member.email;
@@ -103,7 +118,7 @@ export async function GET(request:Request) {
     const requestedCard=tradeCards.get(trade.requestedCardId) ?? null;
     return { ...trade,direction:incoming ? "incoming" : "outgoing",otherEmail,otherName:names.get(otherEmail) ?? "参加者",otherAvatarUrl:avatars.get(otherEmail) ?? null,offeredCard,requestedCard };
   });
-  return Response.json({ ownFriendId,people,friends,trades });
+  return Response.json({ ownFriendId,people,friends,trades }, {headers:{"Cache-Control":"private, no-store"}});
 }
 
 export async function POST(request:Request) {

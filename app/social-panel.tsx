@@ -23,7 +23,7 @@ type Person = {
   relationship: "none" | "incoming" | "outgoing" | "friend";
   lastActiveAt?: number | null;
 };
-type Friend = Person & { cards: SharedCard[] };
+type Friend = Person & { showcase?: string[]; cards: SharedCard[] };
 type Trade = {
   id: string;
   direction: "incoming" | "outgoing";
@@ -66,37 +66,45 @@ function PersonAvatar({ person }: { person: { displayName: string; avatarUrl: st
     <div className="person-avatar">{person.displayName.slice(0, 1)}</div>
   );
 }
-function FriendRow({ friend, onOpen }: { friend: Friend; onOpen: () => void }) {
+function SocialHome({ data, onFriend, catalogIds, query, search }: {
+  data: SocialData; onFriend: (friend: Friend) => void; catalogIds: Set<string>;
+  query: string; search: (value: string) => void;
+}) {
+  const [sort, setSort] = useState("recent");
+  const normalize = (text: string) => text.normalize("NFKC").trim().toLowerCase();
+  const matches = data.friends.filter(f => normalize(f.displayName).includes(normalize(query)));
+  if (sort === "name") matches.sort((a,b) => a.displayName.localeCompare(b.displayName,"ja"));
+  if (sort === "count") matches.sort((a,b) => b.cards.length - a.cards.length);
   return (
-    <button type="button" className="native-friend-row" onClick={onOpen}>
-      <PersonAvatar person={friend} />
-      <span>
-        <strong>{friend.displayName}</strong>
-        <small>
-          <i />
-          所持カード {friend.cards.length}枚
-        </small>
-      </span>
-      <b>›</b>
-    </button>
-  );
-}
-
-function SocialHome({ data, onFriend }: { data: SocialData; onFriend: (friend: Friend) => void }) {
-  return (
-    <div className="social-home">
-      <section className="social-section friend-list-section">
-        {data.friends.length ? (
-          <div className="native-friend-list">
-            {data.friends.map((friend) => (
-              <FriendRow key={friend.email} friend={friend} onOpen={() => onFriend(friend)} />
-            ))}
-          </div>
-        ) : (
-          <p className="social-empty boxed">フレンドはまだいません</p>
-        )}
-      </section>
-    </div>
+    <section className="pa-directory">
+      <div className="pa-friend-tools">
+        <input type="search" value={query} placeholder="フレンドを検索" aria-label="フレンドを検索"
+          onChange={e => search(e.target.value)} />
+        <select aria-label="並び順" value={sort} onChange={e => setSort(e.target.value)}>
+          <option value="recent">最近の活動順</option>
+          <option value="name">名前順</option>
+          <option value="count">所持数順</option>
+        </select>
+      </div>
+      {!matches.length && <p className="social-empty boxed">{data.friends.length
+        ? "該当するフレンドはいません" : "「追加」からフレンドを探せます"}</p>}
+      {matches.map(friend => {
+        const count = friend.cards.length;
+        const total = catalogIds.size + friend.cards.filter(c => !catalogIds.has(c.id)).length;
+        const percent = total ? Math.floor(count * 100 / total) : 0;
+        return (
+          <button className="pa-member" key={friend.email} onClick={() => onFriend(friend)}>
+            <PersonAvatar person={friend} />
+            <div>
+              <strong>{friend.displayName}</strong>
+              <div>所持 {count} / {total} 種類<b>{percent}%</b></div>
+              <progress aria-label="コレクション達成率" value={count} max={total || 1}/>
+            </div>
+            <span aria-hidden="true">›</span>
+          </button>
+        );
+      })}
+    </section>
   );
 }
 
@@ -115,6 +123,16 @@ function FriendDetail({
   onTrade: () => void;
   onRemove: () => void;
 }) {
+  const [filter, select] = useState(0);
+  const mine = new Set(ownCards.map(c => c.id));
+  const theirs = new Map(friend.cards.map(c => [c.id,c]));
+  const featured = (friend.showcase ?? []).flatMap(id => theirs.get(id) ?? []);
+  const groups = [
+    friend.cards,
+    friend.cards.filter(c => mine.has(c.id)),
+    friend.cards.filter(c => !mine.has(c.id)),
+    ownCards.filter(c => !theirs.has(c.id)),
+  ];
   const [more, setMore] = useState(false);
   return (
     <section className="native-subpage friend-profile">
@@ -134,12 +152,26 @@ function FriendDetail({
       <div className="friend-profile-identity">
         <PersonAvatar person={friend} />
         <h2>{friend.displayName}</h2>
-        <p>{friend.cards.length} CARDS</p>
+        <p>所持 {friend.cards.length}種類 ・ 共通 {groups[1].length}種類</p>
+        {!!featured.length && <div className="pa-showcase">
+          <strong>お気に入り</strong>
+          <div className="pa-fan">
+            {featured.map(c => <div key={c.id}><img src={c.previewUrl || c.imageUrl} alt={c.name}/></div>)}
+          </div>
+        </div>}
       </div>
       <div className="friend-profile-section">
-        <span>所有カード</span>
+        {friend.cards[0] && <p className="pa-recent-card">最近入手したカード　<strong>{friend.cards[0].name}</strong></p>}
+        <span>コレクション比較</span>
+        <div className="pa-compare">
+          {["相手の全カード","共通","相手だけ","自分だけ"].map((label,i) =>
+            <button key={label} aria-pressed={filter===i} onClick={() => select(i)}>
+              {label} <b>{groups[i].length}</b>
+            </button>)}
+        </div>
+        {!groups[filter].length && <p className="social-empty">該当するカードはありません</p>}
         <div className="friend-profile-grid">
-          {friend.cards.map((card) => (
+          {groups[filter].map((card) => (
             <MiniCard key={card.id} card={card} />
           ))}
         </div>
@@ -514,18 +546,21 @@ function TradeComposer({
   );
 }
 export default function SocialPanel({
+  catalogIds,
   ownCards,
   onNotice,
   onCollectionChanged,
   onSubpageChange,
   initialView = "friends",
 }: {
+  catalogIds: Set<string>;
   ownCards: SharedCard[];
   onNotice: (message: string) => void;
   onCollectionChanged: () => void;
   onSubpageChange?: (open: boolean) => void;
   initialView?: "friends" | "requests" | "trades";
 }) {
+  const [query, search] = useState("");
   const [data, setData] = useState<SocialData | null>(null),
     [busy, setBusy] = useState(false),
     [view, setView] = useState<"friends" | "requests" | "trades">(initialView),
@@ -649,8 +684,8 @@ export default function SocialPanel({
         }
       />
     );
-  const requestCount = data.people.filter((p) => p.relationship === "incoming" || p.relationship === "outgoing").length,
-    pending = data.trades.filter((t) => t.status === "pending").length;
+  const requestCount = data.people.filter((p) => p.relationship === "incoming").length,
+    pending = data.trades.filter((t) => t.status === "pending" && t.direction === "incoming").length;
   return (
     <div className="social-page">
       <section className="network-title social-title">
@@ -658,7 +693,7 @@ export default function SocialPanel({
           <p className="section-kicker">FRIENDS & TRADES</p>
           <h2>フレンド</h2>
         </div>
-        <strong>フレンド数: {data.friends.length}</strong>
+        {view === "friends" && <button className="pa-add" onClick={() => setView("requests")}>＋ 追加</button>}
       </section>
       <nav className="social-subnav">
         {(
@@ -670,12 +705,12 @@ export default function SocialPanel({
         ).map((x) => (
           <button type="button" key={x.id} className={view === x.id ? "is-active" : ""} onClick={() => setView(x.id)}>
             <span>{x.label}</span>
-            <b>{x.count}</b>
+            {(x.count > 0 || x.id === "friends") && <b className="pa-count" aria-label={x.id === "friends" ? x.count+"人" : "返事待ち"+x.count+"件"}>{x.count}</b>}
           </button>
         ))}
       </nav>
       {view === "friends" ? (
-        <SocialHome data={data} onFriend={setFriend} />
+        <SocialHome query={query} search={search} catalogIds={catalogIds} data={data} onFriend={setFriend} />
       ) : view === "requests" ? (
         <FriendRequests data={data} busy={busy} onAct={(p, m) => void act(p, m)} onNotice={onNotice} />
       ) : (

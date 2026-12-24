@@ -50,6 +50,7 @@ import {
 } from "lucide-react";
 import type { PackView, SharedCard } from "./types";
 import { FriendCode, MenuShortcuts } from "./components/menu-shortcuts";
+import { catalog as friendCatalog } from "./components/album";
 import SocialPanel from "./social-panel";
 import AdminCardLibrary, { type CatalogCard } from "./admin-card-library";
 import PackOpeningExperience from "./components/pack-opening-experience";
@@ -1552,6 +1553,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
         <TabsContent value="social" className="network-page">
           <SocialPanel
             key={initialSocialView}
+            catalogIds={new Set(friendCatalog({ ...dashboard, collection: [] }).map(card => card.id))}
             ownCards={dashboard.collection}
             onNotice={setNotice}
             onCollectionChanged={() => void load()}
