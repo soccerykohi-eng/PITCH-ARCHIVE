@@ -75,3 +75,12 @@ test("keeps the phone tab bar in a separate row outside the scrolling content", 
   assert.match(provider, /scrollSurface\(\)\.scrollTo/);
   assert.match(provider, /surface\.scrollTop/);
 });
+
+test("home omits the announcements panel while retaining gifts and social shortcuts", async () => {
+  const home = await readFile(new URL("../app/(player)/home/page.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(home, /お知らせ|d\.news/);
+  assert.match(home, /<GiftBox\s*\/>/);
+  assert.match(home, /フレンド申請/);
+  assert.match(home, /受信トレード/);
+  assert.match(home, /最近獲得したカード/);
+});
