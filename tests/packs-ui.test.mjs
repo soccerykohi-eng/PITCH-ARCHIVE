@@ -52,7 +52,7 @@ test("makes the first draw free and charges 100 coins for repeat draws", async (
   assert.match(claim, /INSERT INTO pack_claims/);
   assert.match(claim, /INSERT INTO pack_openings/);
   assert.match(claim, /quantity=collection\.quantity\+1/);
-  assert.doesNotMatch(claim, /開封上限/);
+  assert.match(claim, /開封上限/);
   assert.match(opening, /pack\.openCount === 0 \? "無料で開封" : "100コインで開封"/);
 });
 
@@ -126,12 +126,17 @@ test("shows unique pack progress and the release deadline in Japan time", async 
     React, React.useState, React.useRef, "button", icon, icon, icon, icon,
   );
   const cards = ["a", "b"].map(id => ({ id, name: id }));
-  function render(owned, endAt = null) {
+  function render(owned, endAt = null, openLimit = 0, openCount = 0) {
     return renderToStaticMarkup(React.createElement(Pack, {
-      pack: { name: "TEST", cards, endAt, openCount: 0 },
+      pack: { name: "TEST", cards, endAt, openLimit, openCount },
       ownedIds: new Set(owned),
     }));
   }
+  assert.match(render([], null, 5, 2), /残り 3 \/ 5 回/);
+  const capped = render([], null, 2, 3);
+  assert.match(capped, /残り 0 \/ 2 回/);
+  assert.match(capped, /<button disabled="">開封上限に達しました/);
+  assert.match(render(["a","b"], null, 2, 2), /コンプリート済み/);
   const partial = render(["a", "a", "other"], Date.UTC(2026, 11, 31, 15, 30));
   assert.match(partial, /1 \/ 2 種類/);
   assert.match(partial, /1\/1 00:30 終了（日本時間）/);
