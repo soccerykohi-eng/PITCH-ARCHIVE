@@ -708,7 +708,7 @@ export default function SocialPanel({
         </AlertDialogContent>
       </AlertDialog>
       <AlertDialog open={Boolean(accept)} onOpenChange={(open) => !open && setAccept(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent className="pa-action-dialog">
           <AlertDialogHeader>
             <AlertDialogTitle>このトレードを成立させますか？</AlertDialogTitle>
             <AlertDialogDescription>
@@ -724,7 +724,7 @@ export default function SocialPanel({
                 <span>あなたが渡す</span>
                 {accept.requestedCard ? <MiniCard card={accept.requestedCard} /> : null}
               </div>
-              <b>⇅</b>
+              <b aria-hidden="true">⇄</b>
               <div>
                 <span>あなたが受け取る</span>
                 {accept.offeredCard ? <MiniCard card={accept.offeredCard} /> : null}
