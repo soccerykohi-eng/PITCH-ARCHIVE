@@ -1,3 +1,4 @@
+import { favoriteIds, favoriteList } from "./favorites";
 import { getRawDb } from "@/db";
 import type { Dashboard, DashboardUser } from "./dashboard-types";
 import type { AppMember } from "./server-auth";
@@ -29,7 +30,7 @@ export async function getDashboardData(member: AppMember): Promise<Dashboard> {
       FROM users u LEFT JOIN google_identities gi ON gi.user_email=u.email ORDER BY u.created_at DESC`).all<DashboardUserRow>();
     users=result.results.map(({ avatarKey,...user }:DashboardUserRow) => ({ ...user,avatarUrl:avatarKey ? `/api/avatar/${encodeURIComponent(avatarKey)}` : null }));
   }
-  const [social,news,gifts]=await db.batch([
+  const [social,news,gifts,stars]=await db.batch([
     db.prepare(`SELECT
       (SELECT COUNT(*) FROM friendships WHERE (user_a_email=? OR user_b_email=?) AND requested_by<>? AND status='pending') AS requests,
       (SELECT COUNT(*) FROM trades WHERE recipient_email=? AND status='pending') AS trades`)
@@ -41,8 +42,9 @@ export async function getDashboardData(member: AppMember): Promise<Dashboard> {
         json_extract(a.detail,'$.amount') AS amount FROM notifications n
         JOIN audit_logs a ON a.id=n.reference_id AND a.target_type='gift'
         WHERE n.reference_type='coin-gift' AND n.user_email=? ORDER BY n.created_at DESC`).bind(member.email),
+    favoriteList(db,member.email),
   ]);
-  return { session:member,packs,collection,users,gifts:gifts.results as Dashboard["gifts"],
+  return { session:member,packs,collection,users,favorites:favoriteIds(stars.results),gifts:gifts.results as Dashboard["gifts"],
     requests:Number((social.results[0] as Record<string,number>)?.requests??0),trades:Number((social.results[0] as Record<string,number>)?.trades??0),
     news:news.results as {title:string;message:string}[] };
 }

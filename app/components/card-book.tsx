@@ -19,7 +19,7 @@ export default function CardBook({ open: openCard, totalCardCount }: {
   totalCardCount: number;
 }) {
   const { dashboard } = useAppData();
-  const { ids } = useFavorites(dashboard.session.email);
+  const { ids } = useFavorites();
   const [book, setBook] = useState(false);
   const [columns, resize] = useState(3);
   const [order, sort] = useState<Order>("date");

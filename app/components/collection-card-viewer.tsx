@@ -17,7 +17,7 @@ type Props = {
 
 export default function CollectionCardViewer({ card, cards, onChange, onClose }: Props) {
   const { dashboard } = useAppData();
-  const { ids, toggle } = useFavorites(dashboard.session.email);
+  const { ids, toggle, saving, saveError } = useFavorites();
   const owned = dashboard.collection.find(c => c.id === card.id);
   const favorite = ids.includes(card.id);
   const [closing, setClosing] = useState(false);
@@ -93,12 +93,13 @@ export default function CollectionCardViewer({ card, cards, onChange, onClose }:
           <div>
             <b>{card.rarity}</b>
             <span>{card.series}</span>
+            {saveError && <small role="alert">{saveError}</small>}
           </div>
           <button aria-label={zoom ? "元のサイズに戻す" : "カードを拡大"} onClick={() => setZoom(v=>!v)}>
             {zoom ? <Minimize2 size={19}/> : <Maximize2 size={19}/>}
           </button>
           {owned && (
-            <button aria-label="お気に入り" aria-pressed={favorite} onClick={() => toggle(card.id)}>
+            <button aria-label="お気に入り" aria-pressed={favorite} disabled={saving} onClick={() => toggle(card.id)}>
               <Star size={21} fill={favorite ? "currentColor" : "none"}/>
             </button>
           )}

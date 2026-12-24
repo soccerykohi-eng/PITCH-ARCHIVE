@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState, useEffect, useRef } from "react";
+import { FavoritesProvider } from "../favorites-provider";
 import { usePathname } from "next/navigation";
 import type { Dashboard } from "../../dashboard-types";
 
@@ -105,7 +106,12 @@ export function AppDataProvider({ children,initialDashboard }: { children: React
   }, [pathname, refreshDashboard]);
 
   const value = useMemo(() => ({ dashboard, initializing:false, refreshing, error, activeRoot, selectRoot, refreshDashboard }), [dashboard, refreshing, error, activeRoot, selectRoot, refreshDashboard]);
-  return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
+  return <AppDataContext.Provider value={value}>
+    <FavoritesProvider key={dashboard.session.email} account={dashboard.session.email}
+      initialIds={dashboard.favorites ?? []} enabled={dashboard.session.status === "approved"}>
+      {children}
+    </FavoritesProvider>
+  </AppDataContext.Provider>;
 }
 
 export function useAppData() {

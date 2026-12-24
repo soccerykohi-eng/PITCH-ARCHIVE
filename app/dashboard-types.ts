@@ -18,5 +18,6 @@ export type Dashboard = {
   session: SessionView;
   packs: PackView[];
   collection: SharedCard[];
+  favorites?: string[];
   users: DashboardUser[];
 };

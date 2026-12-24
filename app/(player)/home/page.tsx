@@ -11,7 +11,7 @@ import type { SharedCard } from "../../types";
 export default function Home() {
   const { dashboard: d, refreshDashboard, error } = useAppData();
   const { session: s, collection } = d;
-  const { ids } = useFavorites(s.email);
+  const { ids } = useFavorites();
   const byId = useMemo(() => new Map(collection.map(card => [card.id, card])), [collection]);
   const favorites = ids
     .flatMap(id => byId.get(id) ?? [])
