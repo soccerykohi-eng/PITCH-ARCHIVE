@@ -1069,22 +1069,14 @@ dialog.pa-fan-editor {
   outline: 2px solid var(--pa-accent);
   outline-offset: 2px;
 }
-.pa-action-dialog .accept-trade-summary {
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  text-align: center;
-  font-size: 13px;
-  font-weight: 700;
-}
-.pa-action-dialog .accept-trade-summary > b { margin: 0; }
-.pa-action-dialog .accept-trade-summary > div { grid-template-columns: minmax(0, 1fr); }
 .pa-action-dialog .social-card { width: 100%; }
-:is(.pa-action-dialog, .trade-review) .social-card :is(strong, small) {
+.pa-action-dialog .social-card :is(strong, small) {
   white-space: normal;
   overflow-wrap: anywhere;
   font-size: 13px;
   line-height: 1.4;
 }
-:is(.pa-action-dialog, .trade-review) .social-card small {
+.pa-action-dialog .social-card small {
   color: #c6ccc2;
   font-size: 12px;
 }
