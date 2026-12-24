@@ -1,8 +1,8 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import GiftBox from "../../components/gift-box";
 import Link from "next/link";
-import { Coins, ArrowUpRight, Star, UserRound } from "lucide-react";
+import { Coins, ArrowUpRight, Star, Pencil, UserRound } from "lucide-react";
 import { useAppData } from "../../components/app/app-data-provider";
 import { catalog, useFavorites } from "../../components/album";
 import CollectionCardViewer from "../../components/collection-card-viewer";
@@ -11,13 +11,13 @@ import type { SharedCard } from "../../types";
 export default function Home() {
   const { dashboard: d, refreshDashboard, error } = useAppData();
   const { session: s, collection } = d;
-  const { ids } = useFavorites();
+  const [editing, edit] = useState(false);
+  const { ids, saving } = useFavorites();
   const byId = useMemo(() => new Map(collection.map(card => [card.id, card])), [collection]);
   const favorites = ids
-    .flatMap(id => byId.get(id) ?? [])
-    .slice(0, 3);
+    .flatMap(id => byId.get(id) ?? []);
   const [card, view] = useState<SharedCard | null>(null);
-  const top = favorites.length ? favorites : collection.slice(0, 3);
+  const top = favorites.length ? favorites.slice(0, 3) : collection.slice(0, 3);
   const total = useMemo(() => catalog(d).length, [d]);
   if (s.status !== "approved")
     return (
@@ -45,7 +45,11 @@ export default function Home() {
         {top[0] && <img className="pa-blur" alt="" src={top[0].imageUrl} />}
         <div className="pa-line">
           <small>PITCH ARCHIVE</small>
-          <Star size={17} />
+          {favorites.length > 1 ? (
+            <button className="pa-edit-fan" disabled={saving} onClick={() => edit(true)}>
+              <Pencil size={14} /> 編集
+            </button>
+          ) : <Star size={17} />}
         </div>
         {top.length ? (
           <div className="pa-fan">
@@ -70,6 +74,7 @@ export default function Home() {
         <h2>{favorites.length ? "お気に入り" : "マイコレクション"}</h2>
         <p>カード詳細の ★ でホームに最大3枚を表示</p>
       </section>
+      {editing && <FanEditor cards={favorites} close={() => edit(false)} />}
       <Link className="pa-panel" href="/collection">
         <div className="pa-line">
           <b>コレクション達成率</b>
@@ -126,5 +131,74 @@ export default function Home() {
         />
       )}
     </main>
+  );
+}
+
+// The home fan paints the center card first.
+const positions = ["中央", "左", "右"];
+
+function FanEditor({ cards, close }: { cards: SharedCard[]; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { saveHome, saving, saveError } = useFavorites();
+  const [slots, setSlots] = useState(() => cards.slice(0, 3));
+  const [target, select] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+
+  function place(card: SharedCard) {
+    const next = [...slots];
+    const from = next.findIndex(item => item.id === card.id);
+    if (from >= 0) next[from] = slots[target];
+    next[target] = card;
+    setSlots(next);
+    setFailed(false);
+  }
+
+  async function commit() {
+    if (await saveHome(slots.map(card => card.id))) close();
+    else setFailed(true);
+  }
+
+  return (
+    <dialog ref={dialog} className="pa-box pa-fan-editor" aria-labelledby="fan-title"
+      onCancel={event => { event.preventDefault(); if (!saving) close(); }}>
+      <div className="pa-line">
+        <strong id="fan-title">お気に入りの配置</strong>
+        <button disabled={saving} onClick={close}>キャンセル</button>
+      </div>
+      <div className="pa-slots">
+        {[1, 0, 2].map(i => slots[i] && (
+          <button key={i} aria-pressed={target === i} onClick={() => select(i)}>
+            <img src={slots[i].imageUrl} alt={slots[i].name} />
+            {positions[i]}
+          </button>
+        ))}
+      </div>
+      <div aria-live="polite">
+        <b>{positions[target]}に置くカードを選択</b>
+        <p>表示中のカードを選ぶと位置が入れ替わります。</p>
+      </div>
+      <div className="pa-options">
+        {cards.map(card => {
+          const slot = slots.findIndex(item => item.id === card.id);
+          return (
+            <button key={card.id} disabled={saving} onClick={() => place(card)}>
+              <img loading="lazy" src={card.previewUrl || card.imageUrl} alt={card.name} />
+              {slot >= 0 && <b>{positions[slot]}</b>}
+            </button>
+          );
+        })}
+      </div>
+      <div>
+        {failed && <p role="alert">{saveError || "もう一度お試しください"}</p>}
+        <button className="pa-btn primary" disabled={saving} onClick={commit}>
+          {saving ? "保存中…" : "この配置で保存"}
+        </button>
+      </div>
+    </dialog>
   );
 }
