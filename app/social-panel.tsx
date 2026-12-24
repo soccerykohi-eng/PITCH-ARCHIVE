@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { ArrowLeftRight, Check, ChevronRight, Search, Send, Plus } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronRight, Search, Send, Plus, Copy, ClipboardPaste, UserRoundPlus, Inbox, Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { SharedCard } from "./types";
 import NativeBackButton from "./components/native-back-button";
+import { normalizeFriendId } from "./friend-id";
 import { tradeCardSides, tradeSections, type Trade, type TradeTab } from "./trade-display";
 
 type Person = {
@@ -189,123 +190,195 @@ function FriendRequests({
 }: {
   data: SocialData;
   busy: boolean;
-  onAct: (payload: Record<string, unknown>, message: string) => void;
+  onAct: (payload: Record<string, unknown>, message: string) => Promise<boolean>;
   onNotice: (message: string) => void;
 }) {
   const [id, setId] = useState("");
   const [copied, setCopied] = useState(false);
-  const incoming = data.people.filter((p) => p.relationship === "incoming"),
-    outgoing = data.people.filter((p) => p.relationship === "outgoing");
+  const [tab, setTab] = useState<"incoming" | "outgoing">("incoming");
+  const [touched, setTouched] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [decision, setDecision] = useState<{ email: string; relationship: "incoming" | "outgoing" } | null>(null);
+  const incoming = data.people.filter(p => p.relationship === "incoming");
+  const outgoing = data.people.filter(p => p.relationship === "outgoing");
+  const people = tab === "incoming" ? incoming : outgoing;
+  const normalized = normalizeFriendId(id);
+  const isOwnId = Boolean(normalized && normalized === data.ownFriendId);
+  const invalid = Boolean(id.trim() && !normalized && (touched || id.trim().length >= 11));
+  const decisionPerson = decision && data.people.find(p => p.email === decision.email && p.relationship === decision.relationship);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  useEffect(() => {
+    if (decision && !decisionPerson) setDecision(null);
+  }, [decision, decisionPerson]);
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(data.ownFriendId);
       setCopied(true);
       onNotice("フレンドIDをコピーしました");
-      window.setTimeout(() => setCopied(false), 1600);
     } catch {
       onNotice("コピーできませんでした。IDを長押ししてコピーしてください");
     }
   }
+
+  async function paste() {
+    try {
+      const value = normalizeFriendId(await navigator.clipboard.readText());
+      if (!value) {
+        setFeedback("クリップボードの内容がフレンドIDの形式と一致しません。");
+        return;
+      }
+      setId(value);
+      setTouched(false);
+      setFeedback("");
+    } catch {
+      setFeedback("入力欄を長押しして貼り付けてください。");
+    }
+  }
+
+  async function submit() {
+    if (busy || submitting) return;
+    if (!normalized || isOwnId) {
+      setTouched(true);
+      return;
+    }
+    setSubmitting(true);
+    setFeedback("");
+    try {
+      if (await onAct({ action: "friend.request", friendId: normalized }, "フレンド申請を送りました")) {
+        setId("");
+        setTouched(false);
+        setFeedback("");
+        setTab("outgoing");
+      } else {
+        setFeedback("申請を完了できませんでした。IDと申請状況を確認してください。");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
-    <div className="requests-flow">
-      <section className="social-section">
-        <div className="social-section-head">
+    <div className="requests-flow pa-friend-requests">
+      <section className="pa-friend-add-card" aria-labelledby="friend-add-title">
+        <div className="pa-friend-add-heading">
+          <div className="pa-friend-add-icon"><UserRoundPlus size={22} aria-hidden="true" /></div>
           <div>
-            <span>INCOMING</span>
-            <h3>受信した申請</h3>
+            <h3 id="friend-add-title">フレンドを追加</h3>
+            <p>相手のフレンドIDで申請できます。</p>
           </div>
-          <b>{incoming.length}</b>
         </div>
-        {incoming.length ? (
-          <div className="people-list">
-            {incoming.map((p) => (
-              <div className="person-row" key={p.email}>
-                <PersonAvatar person={p} />
-                <strong>{p.displayName}</strong>
-                <div>
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => onAct({ action: "friend.decline", targetEmail: p.email }, "申請を辞退しました")}
-                  >
-                    辞退
-                  </Button>
-                  <Button
-                    disabled={busy}
-                    onClick={() => onAct({ action: "friend.accept", targetEmail: p.email }, "フレンドになりました")}
-                  >
-                    承認
-                  </Button>
+        <form className="pa-friend-add-form" onSubmit={event => { event.preventDefault(); void submit(); }}>
+          <label htmlFor="friend-request-id">フレンドID</label>
+          <div className="pa-friend-input-row">
+            <Input
+              id="friend-request-id"
+              value={id}
+              onChange={event => {
+                setId(event.target.value.normalize("NFKC").toUpperCase());
+                setTouched(false);
+                setFeedback("");
+              }}
+              onBlur={() => setTouched(true)}
+              placeholder="PA-XXXXXXXX"
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              aria-invalid={invalid || isOwnId}
+              aria-describedby={invalid || isOwnId || feedback ? "friend-id-feedback" : undefined}
+              disabled={submitting}
+            />
+            <button type="button" className="pa-friend-paste" disabled={submitting} onClick={() => void paste()}>
+              <ClipboardPaste size={16} aria-hidden="true" /> 貼り付け
+            </button>
+          </div>
+          {(invalid || isOwnId || feedback) && (
+            <p id="friend-id-feedback" className="pa-friend-form-feedback" role="status">
+              {isOwnId ? "自分のIDには申請できません。" : invalid ? "PA-に続く8文字のIDを確認してください。" : feedback}
+            </p>
+          )}
+          <Button type="submit" className="pa-friend-send" disabled={busy || submitting || !normalized || isOwnId}>
+            {submitting ? "送信中…" : <><Send size={17} aria-hidden="true" /> 申請する</>}
+          </Button>
+        </form>
+        <div className="pa-own-id">
+          <div>
+            <span>あなたのフレンドID</span>
+            <strong>{data.ownFriendId || "取得中…"}</strong>
+          </div>
+          <button type="button" disabled={!data.ownFriendId} onClick={() => void copy()} aria-label={copied ? "コピー済み" : "自分のフレンドIDをコピー"}>
+            {copied ? <Check size={17} /> : <Copy size={17} />} {copied ? "コピー済み" : "コピー"}
+          </button>
+        </div>
+      </section>
+
+      <section className="pa-friend-request-section" aria-labelledby="friend-requests-title">
+        <h3 id="friend-requests-title">申請状況</h3>
+        <div className="pa-friend-request-tabs" aria-label="フレンド申請の種類">
+          {(["incoming", "outgoing"] as const).map(key => (
+            <button type="button" key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>
+              {key === "incoming" ? <Inbox size={17} /> : <Send size={17} />}
+              {key === "incoming" ? "受信" : "送信"}
+              <b>{key === "incoming" ? incoming.length : outgoing.length}</b>
+            </button>
+          ))}
+        </div>
+        {people.length ? (
+          <div className="pa-friend-request-list">
+            {people.map(person => (
+              <article className="pa-friend-request-row" key={person.email}>
+                <div className="pa-friend-request-person">
+                  <PersonAvatar person={person} />
+                  <strong>{person.displayName}</strong>
+                  {tab === "outgoing" && <span><Clock3 size={13} /> 承認待ち</span>}
                 </div>
-              </div>
+                <div className="pa-friend-request-actions">
+                  {tab === "incoming" ? (
+                    <>
+                      <Button variant="outline" disabled={busy} onClick={() => setDecision({ email: person.email, relationship: "incoming" })}>辞退</Button>
+                      <Button disabled={busy} onClick={() => void onAct({ action: "friend.accept", targetEmail: person.email }, "フレンドになりました")}><Check size={18} /> 承認する</Button>
+                    </>
+                  ) : (
+                    <Button variant="outline" disabled={busy} onClick={() => setDecision({ email: person.email, relationship: "outgoing" })}>申請を取り消す</Button>
+                  )}
+                </div>
+              </article>
             ))}
           </div>
         ) : (
-          <p className="social-empty">受信した申請はありません</p>
+          <div className="pa-friend-request-empty">
+            {tab === "incoming" ? <Inbox size={23} aria-hidden="true" /> : <Send size={23} aria-hidden="true" />}
+            <span>{tab === "incoming" ? "受信した申請はありません" : "送信中の申請はありません"}</span>
+          </div>
         )}
       </section>
-      <section className="social-section">
-        <div className="social-section-head">
-          <div>
-            <span>SENT</span>
-            <h3>送信中</h3>
-          </div>
-          <b>{outgoing.length}</b>
-        </div>
-        {outgoing.length ? (
-          <div className="people-list">
-            {outgoing.map((p) => (
-              <div className="person-row" key={p.email}>
-                <PersonAvatar person={p} />
-                <strong>{p.displayName}</strong>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() =>
-                    onAct({ action: "friend.remove", targetEmail: p.email }, "フレンド申請を取り消しました")
-                  }
-                >
-                  取消
-                </Button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="social-empty">送信中の申請はありません</p>
-        )}
-      </section>
-      <section className="social-section friend-id-section">
-        <div className="social-section-head">
-          <div>
-            <span>FRIEND ID</span>
-            <h3>フレンドを追加</h3>
-          </div>
-        </div>
-        <div className="friend-id-form">
-          <Input
-            value={id}
-            onChange={(e) => setId(e.target.value.toUpperCase())}
-            placeholder="PA-XXXXXXXX"
-            maxLength={11}
-          />
-          <Button
-            disabled={busy || !id.trim()}
-            onClick={() => {
-              onAct({ action: "friend.request", friendId: id.trim().toUpperCase() }, "フレンド申請を送りました");
-              setId("");
-            }}
-          >
-            申請する
-          </Button>
-        </div>
-        <div className="own-friend-id">
-          <span>あなたのID</span>
-          <strong>{data.ownFriendId}</strong>
-          <Button variant="outline" onClick={() => void copy()}>
-            {copied ? "✓ コピー済み" : "コピー"}
-          </Button>
-        </div>
-      </section>
+      <AlertDialog open={Boolean(decisionPerson)} onOpenChange={open => !open && !busy && setDecision(null)}>
+        <AlertDialogContent className="pa-action-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{decision?.relationship === "incoming" ? "フレンド申請を辞退しますか？" : "フレンド申請を取り消しますか？"}</AlertDialogTitle>
+            <AlertDialogDescription>{decisionPerson?.displayName}さんとの申請を終了します。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>戻る</AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={event => {
+              event.preventDefault();
+              if (decisionPerson && decision) {
+                void onAct({
+                  action: decision.relationship === "incoming" ? "friend.decline" : "friend.remove",
+                  targetEmail: decisionPerson.email,
+                }, decision.relationship === "incoming" ? "申請を辞退しました" : "フレンド申請を取り消しました")
+                  .then(ok => { if (ok) setDecision(null); });
+              }
+            }}>{busy ? "処理中…" : decision?.relationship === "incoming" ? "辞退する" : "取り消す"}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -750,7 +823,7 @@ export default function SocialPanel({
       {view === "friends" ? (
         <SocialHome query={query} search={search} catalogIds={catalogIds} data={data} onFriend={setFriend} />
       ) : view === "requests" ? (
-        <FriendRequests data={data} busy={busy} onAct={(p, m) => void act(p, m)} onNotice={onNotice} />
+        <FriendRequests data={data} busy={busy} onAct={act} onNotice={onNotice} />
       ) : (
         <TradeList
           ownCards={ownCards}

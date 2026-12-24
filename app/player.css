@@ -1419,3 +1419,223 @@ dialog.pa-fan-editor {
   .pa-trade-review .pa-trade-warning, .pa-trade-edit, .pa-trade-note { grid-column: 2; margin: 0; }
   .pa-trade-edit { grid-template-columns: 1fr; }
 }
+
+/* Friend request screen */
+.pa-friend-requests {
+  display: grid;
+  gap: 18px;
+  margin-top: 18px;
+}
+.pa-friend-add-card {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--pa-border-strong);
+  background: var(--pa-surface-1);
+  border-radius: 18px;
+}
+.pa-friend-add-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pa-friend-add-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  background: #28331a;
+  color: var(--pa-accent);
+  border-radius: 13px;
+}
+.pa-friend-add-heading > div:last-child { min-width: 0; }
+.pa-friend-add-heading h3, .pa-friend-request-section h3 {
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.pa-friend-add-heading p { margin: 2px 0 0; font-size: 12px; color: var(--pa-text-2); line-height: 1.5; }
+.pa-friend-add-form { display: grid; gap: 9px; min-width: 0; }
+.pa-friend-add-form label { color: var(--pa-text-2); font-weight: 700; font-size: 12px; }
+.pa-friend-input-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 7px; }
+.pa-friend-input-row input {
+  background: var(--pa-bg);
+  border: 1px solid #4c5548;
+  border-radius: 11px;
+  min-width: 0;
+  width: 100%;
+  min-height: 46px;
+  font-size: 16px;
+  letter-spacing: .03em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--pa-text-1);
+  padding-inline: 10px;
+}
+.pa-friend-input-row input::placeholder { color: #959b91; }
+.pa-friend-input-row input[aria-invalid="true"] { border-color: var(--pa-danger); }
+.pa-friend-paste, .pa-own-id > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 750;
+  border-radius: 11px;
+  border: 1px solid var(--pa-border-strong);
+  color: var(--pa-text-1);
+  background: var(--pa-surface-3);
+  white-space: nowrap;
+}
+.pa-friend-send[data-slot="button"] {
+  min-height: 46px;
+  border-radius: 11px;
+  border: 0;
+  font-size: 15px;
+  font-weight: 800;
+  background: var(--pa-accent);
+  color: var(--pa-bg);
+}
+.pa-friend-form-feedback {
+  margin: 0;
+  color: #ffc6a4;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pa-own-id {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 13px 11px;
+  border: 1px solid #d9ff4330;
+  border-radius: 13px;
+  background: #1c2515;
+}
+.pa-own-id > div { min-width: 0; }
+.pa-own-id > div > span {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #c4cfb2;
+}
+.pa-own-id strong {
+  display: block;
+  color: var(--pa-accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: clamp(16px, 4.7vw, 21px);
+  letter-spacing: .035em;
+  user-select: all;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.pa-own-id > button {
+  color: var(--pa-accent);
+  border-color: #d9ff4340;
+  background: #12190e;
+  padding-inline: 9px;
+  min-width: 82px;
+}
+.pa-friend-request-section { min-width: 0; display: grid; gap: 12px; }
+.pa-friend-request-tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+.pa-friend-request-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding-inline: 5px;
+  font-size: 14px;
+  font-weight: 750;
+  background: var(--pa-surface-1);
+  color: var(--pa-text-2);
+  border: 1px solid var(--pa-border);
+  border-radius: 12px;
+}
+.pa-friend-request-tabs button[aria-pressed="true"] {
+  background: #252d16;
+  border-color: #778b40;
+  color: var(--pa-accent);
+}
+.pa-friend-request-tabs b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 5px;
+  border-radius: 7px;
+  background: #ffffff0e;
+  font-size: 12px;
+}
+.pa-friend-request-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 82px;
+  padding: 16px 10px;
+  border: 1px solid var(--pa-border);
+  border-radius: 14px;
+  color: #b5bcb0;
+  background: var(--pa-surface-1);
+  font-size: 13px;
+  text-align: center;
+}
+.pa-friend-request-empty svg { flex: none; color: var(--pa-text-2); }
+.pa-friend-request-list { display: grid; gap: 10px; }
+.pa-friend-request-row {
+  display: grid;
+  gap: 12px;
+  padding: 13px;
+  border: 1px solid var(--pa-border-strong);
+  border-radius: 16px;
+  background: var(--pa-surface-1);
+}
+.pa-friend-request-person {
+  display: grid;
+  grid-template-columns: 42px minmax(0,1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+.pa-friend-request-person .person-avatar { width: 42px; height: 42px; font-size: 16px; }
+.pa-friend-request-person strong { font-size: 16px; font-weight: 750; overflow-wrap: anywhere; }
+.pa-friend-request-person > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 8px;
+  background: #30281b;
+  color: #e2cca1;
+  padding: 5px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pa-friend-request-actions { display: flex; gap: 8px; }
+.pa-friend-request-actions button {
+  flex: 1;
+  min-width: 0;
+  min-height: 43px;
+  border-radius: 11px;
+  border: 1px solid #444c40;
+  background: var(--pa-surface-3);
+  color: var(--pa-text-1);
+  font-size: 14px;
+  font-weight: 750;
+}
+.pa-friend-request-actions button:nth-child(2) { background: var(--pa-accent); color: var(--pa-bg); border-color: transparent; }
+.pa-friend-requests button:disabled { opacity: .5; cursor: default; }
+.pa-friend-requests :is(button,input):focus-visible { outline: 2px solid var(--pa-accent); outline-offset: 2px; }
+@media (max-width: 360px) {
+  .pa-friend-add-card { padding: 12px; gap: 13px; }
+  .pa-friend-paste { padding-inline: 7px; gap: 3px; font-size: 11px; }
+  .pa-own-id { padding: 10px 8px; gap: 6px; }
+  .pa-own-id > button { min-width: 73px; padding-inline: 6px; }
+  .pa-friend-request-person { grid-template-columns: 36px minmax(0,1fr) auto; gap: 7px; }
+  .pa-friend-request-person .person-avatar { width: 36px; height: 36px; }
+}
