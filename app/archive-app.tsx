@@ -489,6 +489,30 @@ function AdminPack({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [reviveOpen, setReviveOpen] = useState(false);
+  const [reviveDays, setReviveDays] = useState(7);
+  const [reviveError, setReviveError] = useState("");
+  async function revivePack() {
+    if (busy) return;
+    setBusy(true);
+    setReviveError("");
+    try {
+      const response = await fetch(`/api/admin/packs/${pack.id}/publish`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "published", reviveDays }),
+      });
+      const result = await response.json();
+      if (!response.ok) return setReviveError(result.error ?? "復刻できませんでした");
+      setReviveOpen(false);
+      onNotice(`${pack.name}を${reviveDays}日間復刻しました`);
+      onChanged();
+    } catch {
+      setReviveError("通信に失敗しました。公開状況を確認してください。");
+    } finally {
+      setBusy(false);
+    }
+  }
   const [limitOpen, setLimitOpen] = useState(false);
   const [limitText, setLimitText] = useState("");
   async function saveLimit() {
@@ -864,6 +888,13 @@ function AdminPack({
                 公開終了
               </Button>
             ) : null}
+            {pack.status === "archived" && (
+              <Button className="revive-pack" disabled={busy} onClick={() => {
+                setReviveDays(7);
+                setReviveError("");
+                setReviveOpen(true);
+              }}>復刻</Button>
+            )}
             <Button variant="outline" onClick={duplicatePack}>
               複製
             </Button>
@@ -1016,6 +1047,26 @@ function AdminPack({
               変更を保存
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={reviveOpen} onOpenChange={open => { if (!busy) setReviveOpen(open); }}>
+        <DialogContent className="pa-action-dialog">
+          <DialogHeader>
+            <DialogTitle>パックを復刻</DialogTitle>
+            <DialogDescription>{pack.name}</DialogDescription>
+          </DialogHeader>
+          <label className="pack-limit-field">今からの公開期間
+            <select value={reviveDays} disabled={busy} className="revive-days"
+              onChange={event => setReviveDays(Number(event.target.value))}>
+              {[1, 3, 7, 14].map(days => <option key={days} value={days}>{days}日間</option>)}
+            </select>
+            <small>収録カード、開封回数、初回無料の利用状況を引き継ぎます。開封上限は{pack.openLimit ? `累計${pack.openLimit}回` : "無制限"}です。</small>
+          </label>
+          {publishedCount >= MAX_PUBLISHED_PACKS && <p role="alert">公開枠が埋まっています。公開中のパックを1つ終了してください。</p>}
+          {reviveError && <p role="alert">{reviveError}</p>}
+          <Button disabled={busy || publishedCount >= MAX_PUBLISHED_PACKS} onClick={revivePack}>
+            {busy ? "復刻中…" : "今すぐ復刻する"}
+          </Button>
         </DialogContent>
       </Dialog>
       <Dialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
