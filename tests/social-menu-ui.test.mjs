@@ -8,13 +8,16 @@ const archive=await readFile(new URL("../app/archive-app.tsx",import.meta.url),"
 const styles=await readFile(new URL("../app/globals.css",import.meta.url),"utf8");
 
 test("social uses native segment and friend profile subpages",()=>{
-  assert.match(social,/SocialHome/);assert.match(social,/FriendDetail/);assert.match(social,/native-friend-row/);assert.match(social,/native-subpage friend-profile/);
+  assert.match(social,/SocialHome/);assert.match(social,/FriendDetail/);assert.match(social,/pa-member/);assert.match(social,/native-subpage friend-profile/);
   assert.doesNotMatch(social,/className="friend-card"/);
 });
 
 test("friend home uses a game-style segmented roster",()=>{
-  assert.match(social,/フレンド数: \{data\.friends\.length\}/);
-  assert.match(social,/data\.friends\.map/);
+  assert.match(social,/label: "フレンド", count: data\.friends\.length/);
+  assert.match(social,/data\.friends\.filter/);
+  assert.match(social,/matches\.map/);
+  assert.match(social,/aria-label="コレクション達成率"/);
+  assert.match(social,/groups\[filter\]\.map/);
   assert.doesNotMatch(social,/data\.friends\.slice\(0,3\)/);
   assert.match(styles,/\.social-subnav\{[^}]*border-radius:999px/);
   assert.match(styles,/\.native-friend-row\{[^}]*min-height:92px/);
@@ -37,4 +40,21 @@ test("mobile subpages hide bottom navigation and respect safe area",()=>{
 
 test("friend and trade tabs remain directly routable",()=>{
   assert.match(archive,/initialView=\{initialSocialView\}/);
+});
+
+test("showcase only returns three owned favorites per confirmed friend in home order", async () => {
+  const {DatabaseSync} = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE card_showcase(user_email,card_id,sort_order);
+      CREATE TABLE collection(user_email,card_id,quantity);
+      INSERT INTO card_showcase VALUES ('f','a',2),('f','b',1),('f','c',3),('f','d',4),
+        ('f','gone',0),('other','a',1),('g','a',1);
+      INSERT INTO collection SELECT user_email,card_id,card_id!='gone' FROM card_showcase;`);
+    const query = socialApi.match(/SELECT owner,id FROM [^\x60]+/)[0];
+    const rows = db.prepare(query).all(JSON.stringify(["f","g"]));
+    assert.deepEqual(rows.filter(row=>row.owner==="f").map(row=>row.id), ["b","a","c"]);
+    assert.equal(rows.filter(row=>row.owner==="g").length,1);
+    assert.equal(rows.length,4);
+  } finally { db.close(); }
 });
