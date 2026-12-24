@@ -10,7 +10,7 @@ const compile = file => stripTypeScriptTypes(read(file).replace(/^import .*$/gm,
 function fixture() {
   const sql = new DatabaseSync(":memory:");
   sql.exec(`
-    CREATE TABLE packs(id TEXT PRIMARY KEY,name,description,status,publish_at,end_at,created_at);
+    CREATE TABLE packs(id TEXT PRIMARY KEY,name,description,status,publish_at,end_at,created_at,open_limit INTEGER DEFAULT 1);
     CREATE TABLE pack_cards(pack_id,card_id,sort_order);
     CREATE TABLE cards(id TEXT PRIMARY KEY,name,position,country,team,rarity,series,image_key,created_at);
     CREATE TABLE collection(user_email,card_id,quantity,acquired_at,source_pack_id);

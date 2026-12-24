@@ -224,6 +224,9 @@ function PublicPack({
         { card:pack.cards[cardIndex % cardCount],position:"center" as const },
         { card:pack.cards[(cardIndex + 1) % cardCount],position:"right" as const },
       ];
+  const limit = pack.openLimit ?? 0;
+  const remaining = Math.max(0, limit - pack.openCount);
+  const capped = limit > 0 && remaining === 0;
   const firstOpen = pack.openCount === 0;
   const openingStatus = firstOpen ? "初回無料" : "1回 100 COINS";
   return (
@@ -278,7 +281,8 @@ function PublicPack({
       </div>
       <div className="featured-pack-status">
         <div>
-          <span>{complete ? "全種類所持" : openingStatus}</span>
+          <span>{complete ? "全種類所持" : capped ? "開封上限に到達" : openingStatus}</span>
+          {limit > 0 && <strong>残り {remaining} / {limit} 回</strong>}
           {pack.endAt != null ? <time dateTime={new Date(pack.endAt).toISOString()}>
             {new Date(pack.endAt).toLocaleString("ja-JP", {
               timeZone:"Asia/Tokyo", month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit", hourCycle:"h23",
@@ -292,8 +296,8 @@ function PublicPack({
         </div>
       </div>
       <div className="featured-pack-actions">
-        <Button disabled={complete || !pack.cards.length} onClick={onOpen}>
-          {complete ? "コンプリート済み" : <>
+        <Button disabled={complete || capped || !pack.cards.length} onClick={onOpen}>
+          {complete ? "コンプリート済み" : capped ? "開封上限に達しました" : <>
             <Sparkles size={16} />
             <span className="pack-action-full">{firstOpen ? "無料でパックを開ける" : "100コインでパックを開ける"}</span>
             <span className="pack-action-short">{firstOpen ? "無料で開ける" : "100コインで開ける"}</span>
@@ -448,6 +452,20 @@ function DailyBonus({ onChanged,onNotice }: {
   );
 }
 
+function validLimit(text: string) {
+  return text === "" || (/^[1-9]\d*$/.test(text) && Number.isSafeInteger(Number(text)));
+}
+
+function PackLimitField({value, change}: {value: string; change: (value: string) => void}) {
+  return <div className="pack-limit-field">
+    <label>1人あたりの開封上限
+      <Input inputMode="numeric" placeholder="無制限" value={value} aria-invalid={!validLimit(value)}
+        onChange={event => change(event.target.value)} />
+    </label>
+    <small>{validLimit(value) ? "空欄は無制限。初回無料分を含む累計で、変更前の開封も数えます。" : "1以上の整数を入力してください。"}</small>
+  </div>;
+}
+
 function AdminPack({
   pack,
   catalog,
@@ -472,6 +490,23 @@ function AdminPack({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [limitOpen, setLimitOpen] = useState(false);
+  const [limitText, setLimitText] = useState("");
+  async function saveLimit() {
+    if (busy || !validLimit(limitText)) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/admin/packs/${pack.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ openLimit: Number(limitText) }),
+      });
+      if (!response.ok) return onNotice((await response.json()).error ?? "保存できませんでした");
+      setLimitOpen(false);
+      onChanged();
+      onNotice("開封上限を変更しました");
+    } catch { onNotice("通信に失敗しました"); }
+    finally { setBusy(false); }
+  }
   const [editName, setEditName] = useState(pack.name);
   const [editDescription, setEditDescription] = useState(pack.description);
   const [publishAtInput, setPublishAtInput] = useState(
@@ -776,7 +811,21 @@ function AdminPack({
       </div>
       {manageOpen ? (
         <div className="admin-pack-manager">
+          <Dialog open={limitOpen} onOpenChange={setLimitOpen}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>開封上限を変更</DialogTitle>
+                <DialogDescription>{pack.name}</DialogDescription>
+              </DialogHeader>
+              <PackLimitField value={limitText} change={setLimitText}/>
+              <Button disabled={busy || !validLimit(limitText)} onClick={saveLimit}>{busy ? "保存中…" : "保存する"}</Button>
+            </DialogContent>
+          </Dialog>
           <div className="admin-pack-commandbar">
+            <Button variant="outline" disabled={busy} onClick={() => {
+              setLimitText(pack.openLimit ? String(pack.openLimit) : "");
+              setLimitOpen(true);
+            }}>開封上限：{pack.openLimit ? pack.openLimit + "回" : "無制限"}</Button>
             {pack.status === "draft" ? (
               <>
                 <Button
@@ -1115,6 +1164,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
   const routeTab=activeRoot==="/collection"?"collection":activeRoot==="/friends"?"social":activeRoot==="/menu"?"menu":activeRoot==="/packs"?"packs":initialTab;
   const [cardCatalog, setCardCatalog] = useState<CatalogCard[]>([]);
   const [notice, setNotice] = useState("");
+  const [newLimit, setNewLimit] = useState("");
   const [packName, setPackName] = useState("");
   const [packDescription, setPackDescription] = useState("");
   const [packDialogOpen, setPackDialogOpen] = useState(false);
@@ -1246,11 +1296,12 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
       const response = await fetch("/api/admin/packs", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: packName, description: packDescription }),
+        body: JSON.stringify({ name: packName, description: packDescription, openLimit: Number(newLimit) }),
       });
       const result = await response.json();
       if (!response.ok)
         return setNotice(result.error ?? "パックを作成できませんでした");
+      setNewLimit("");
       setPackName("");
       setPackDescription("");
       setPackDialogOpen(false);
@@ -1867,7 +1918,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
           {notice}
         </button>
       ) : null}
-      {claim ? <PackOpeningExperience pack={claim} onClose={() => setClaim(null)} onClaimed={(card) => { setNotice(card ? `${card.name}を獲得しました` : "カードを獲得しました");void load(); }} onViewCollection={() => { setClaim(null);router.push("/collection"); }} /> : null}
+      {claim ? <PackOpeningExperience pack={claim} onConflict={() => void load()} onClose={() => setClaim(null)} onClaimed={(card) => { setNotice(card ? `${card.name}を獲得しました` : "カードを獲得しました");void load(); }} onViewCollection={() => { setClaim(null);router.push("/collection"); }} /> : null}
       <AlertDialog open={Boolean(purgePreview)} onOpenChange={(open) => { if (!open && !purgingUsers) { setPurgePreview(null);setPurgeConfirmation(""); } }}>
         <AlertDialogContent className="user-purge-dialog">
           <AlertDialogHeader>
@@ -1921,9 +1972,10 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                 placeholder="収録テーマや説明を入力"
               />
             </div>
+            <PackLimitField value={newLimit} change={setNewLimit}/>
             <Button
               onClick={createPack}
-              disabled={creatingPack || !packName.trim()}
+              disabled={creatingPack || !packName.trim() || !validLimit(newLimit)}
             >
               {creatingPack ? "作成中…" : "下書きを作成"}
             </Button>

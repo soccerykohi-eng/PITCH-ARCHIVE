@@ -25,7 +25,7 @@ export async function getPacksForUser(email:string,includeDrafts=false):Promise<
   await syncPackSchedule();
   const visibility = includeDrafts ? "" : "WHERE p.status IN ('published','archived')";
   const [packs, cards] = await db.batch([
-    db.prepare(`SELECT p.id,p.name,p.description,p.status,p.publish_at AS publishAt,p.end_at AS endAt,
+    db.prepare(`SELECT p.id,p.name,p.description,p.status,CASE WHEN p.open_limit<0 THEN -p.open_limit ELSE 0 END AS openLimit,p.publish_at AS publishAt,p.end_at AS endAt,
       COALESCE((SELECT po.card_id FROM pack_openings po WHERE po.pack_id=p.id AND po.user_email=? ORDER BY po.opened_at DESC LIMIT 1),(SELECT pc.card_id FROM pack_claims pc WHERE pc.pack_id=p.id AND pc.user_email=?)) AS claimedCardId,
       (SELECT COUNT(*) FROM pack_openings po WHERE po.pack_id=p.id AND po.user_email=?)+CASE WHEN EXISTS(SELECT 1 FROM pack_claims pc WHERE pc.pack_id=p.id AND pc.user_email=?) THEN 1 ELSE 0 END AS openCount
       FROM packs p ${visibility} ORDER BY COALESCE(p.publish_at,p.created_at) DESC`).bind(email,email,email,email),

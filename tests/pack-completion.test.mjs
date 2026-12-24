@@ -11,14 +11,14 @@ const route = Function("requireApprovedMember", "getRawDb", "syncPackSchedule",
 function fixture() {
   const sql = new DatabaseSync(":memory:");
   sql.exec(`
-    CREATE TABLE packs(id TEXT PRIMARY KEY,status TEXT);
+    CREATE TABLE packs(id TEXT PRIMARY KEY,status TEXT,open_limit INTEGER DEFAULT 1);
     CREATE TABLE cards(id TEXT PRIMARY KEY);
     CREATE TABLE pack_cards(pack_id TEXT,card_id TEXT);
     CREATE TABLE users(email TEXT PRIMARY KEY,points INTEGER);
     CREATE TABLE collection(user_email TEXT,card_id TEXT,quantity INTEGER,source_pack_id TEXT,acquired_at INTEGER,PRIMARY KEY(user_email,card_id));
     CREATE TABLE pack_claims(user_email TEXT,pack_id TEXT,card_id TEXT,claimed_at INTEGER,PRIMARY KEY(user_email,pack_id));
     CREATE TABLE pack_openings(id TEXT PRIMARY KEY,user_email TEXT,pack_id TEXT,card_id TEXT,opened_at INTEGER);
-    INSERT INTO packs VALUES ('p','published');
+    INSERT INTO packs(id,status) VALUES ('p','published');
     INSERT INTO users VALUES ('me',200);
     INSERT INTO cards VALUES ('a'),('b');
     INSERT INTO pack_cards VALUES ('p','a');
@@ -85,5 +85,33 @@ test("failed repeat does not record an opening or deduct coins", async () => {
   sql.exec("UPDATE users SET points=200; CREATE TRIGGER fail BEFORE INSERT ON collection BEGIN SELECT RAISE(ABORT,'failed'); END;");
   assert.equal((await claim()).status, 409);
   assert.deepEqual(state(), [200,1,0,0]);
+  sql.close();
+});
+
+test("a one-open cap counts the first claim and is independent per player", async () => {
+  const {sql, claim, state}=fixture();
+  sql.exec("UPDATE packs SET open_limit=-1; INSERT INTO pack_claims VALUES ('other','p','a',1); INSERT INTO pack_cards VALUES ('p','b')");
+  assert.equal((await claim()).status,200);
+  const before=state();
+  const blocked=await claim();
+  assert.equal(blocked.status,409);
+  assert.match((await blocked.json()).error,/開封上限/);
+  assert.deepEqual(state(),before);
+  sql.close();
+});
+
+test("only one request can consume the last slot, and changing the cap retains past usage", async () => {
+  const {sql, claim, state}=fixture();
+  sql.exec("UPDATE packs SET open_limit=-2; INSERT INTO pack_claims VALUES ('me','p','a',1); INSERT INTO pack_cards VALUES ('p','b'),('p','c'); INSERT INTO cards VALUES ('c')");
+  const results=await Promise.all([claim(),claim()]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  assert.match((await results.find(r=>r.status===409).json()).error,/開封上限/);
+  assert.deepEqual(state(),[100,1,1,1]);
+  sql.exec("UPDATE packs SET open_limit=-1");
+  assert.equal((await claim()).status,409);
+  assert.deepEqual(state(),[100,1,1,1]);
+  sql.exec("UPDATE packs SET open_limit=0");
+  assert.equal((await claim()).status,200);
+  assert.deepEqual(state(),[0,1,2,2]);
   sql.close();
 });

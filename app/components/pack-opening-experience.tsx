@@ -10,6 +10,7 @@ type Props={
   pack:PackView;
   onClaimed:(card:SharedCard | null) => void;
   onClose:() => void;
+  onConflict?:() => void;
   onViewCollection:() => void;
 };
 
@@ -17,7 +18,7 @@ const THRESHOLD=104;
 const MAX_SWIPE=148;
 const MIN_OPENING_MS=700;
 
-export default function PackOpeningExperience({ pack,onClaimed,onClose,onViewCollection }:Props) {
+export default function PackOpeningExperience({ pack,onClaimed,onClose,onViewCollection,onConflict }:Props) {
   const [phase,setPhase]=useState<PackOpeningPhase>("ready");
   const [swipeDistance,setSwipeDistance]=useState(0);
   const [swiping,setSwiping]=useState(false);
@@ -53,6 +54,7 @@ export default function PackOpeningExperience({ pack,onClaimed,onClose,onViewCol
       const responsePromise=fetch(`/api/packs/${pack.id}/claim`,{ method:"POST" });
       const [response]=await Promise.all([responsePromise,minimum]);
       const result=await response.json() as { error?:string;cardId?:string };
+      if (response.status === 409) onConflict?.();
       if (!response.ok) throw new Error(result.error ?? "パックを開封できませんでした");
       const card=pack.cards.find((item) => item.id === result.cardId) ?? null;
       if (!card) throw new Error("獲得したカードを表示できませんでした");
