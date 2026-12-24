@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import type { SharedCard } from "../types";
 import { useAppData } from "./app/app-data-provider";
 import { useFavorites } from "./album";
+import { markCardViewed } from "./card-new";
 import NativeBackButton from "./native-back-button";
 
 type Props = {
@@ -28,6 +29,10 @@ export default function CollectionCardViewer({ card, cards, onChange, onClose }:
   const index = Math.max(0, cards.findIndex(item => item.id === card.id));
   const first = Math.max(0, Math.min(index - 2, cards.length - 5));
   const nearby = cards.slice(first, first + 5);
+
+  useEffect(() => {
+    markCardViewed(dashboard.session.email, card.id, owned?.acquiredAt);
+  }, [dashboard.session.email, card.id, owned?.acquiredAt]);
 
   useEffect(() => {
     const previous = document.body.style.overflow;

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowDownUp, Check, Grid2X2, Grid3X3, LayoutGrid, LockKeyhole, Search, SlidersHorizontal, Star, Trophy, X } from "lucide-react";
 import { useAppData } from "./app/app-data-provider";
 import { catalog, useFavorites } from "./album";
+import { useNewCards } from "./card-new";
 import type { SharedCard } from "../types";
 
 const fields = { series: "シリーズ", position: "ポジション", country: "国籍", team: "クラブ" };
@@ -20,6 +21,7 @@ export default function CardBook({ open: openCard, totalCardCount }: {
 }) {
   const { dashboard } = useAppData();
   const { ids } = useFavorites();
+  const newIds = useNewCards(dashboard.session.email, dashboard.collection);
   const [book, setBook] = useState(false);
   const [columns, resize] = useState(3);
   const [order, sort] = useState<Order>("date");
@@ -187,7 +189,7 @@ export default function CardBook({ open: openCard, totalCardCount }: {
                   <img loading="lazy" decoding="async" src={card.previewUrl ?? card.imageUrl} alt={card.name}/>
                   {ids.includes(card.id) && <Star className="album-star" size={16} fill="currentColor"/>}
                   {(card.quantity ?? 1) > 1 && <b>×{card.quantity}</b>}
-                  {card.acquiredAt && Date.now() - card.acquiredAt < 86400000 ? <small>NEW</small> : null}
+                  {newIds.has(card.id) ? <small>NEW</small> : null}
                 </button>
               ) : <div key={card.id} aria-label="未所持"><LockKeyhole size={17}/>{card.rarity}</div>)}
             </div>
