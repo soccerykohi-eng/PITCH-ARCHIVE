@@ -4,7 +4,7 @@ import test from "node:test";
 
 const read=(path) => readFile(new URL(path,import.meta.url),"utf8");
 const [gateway,start,oauthStart,callback,create,status,google,settings,schema,migration,pkg,adminSession]=await Promise.all([
-  read("../app/account-gateway.tsx"),read("../app/api/session/start/route.ts"),read("../app/api/auth/google/start/route.ts"),read("../app/api/auth/google/callback/route.ts"),read("../app/api/auth/google/create/route.ts"),read("../app/api/auth/google/status/route.ts"),read("../app/google-auth.ts"),read("../app/archive-app.tsx"),read("../db/schema.ts"),read("../drizzle/0020_secret_satana.sql"),read("../package.json"),read("../app/api/admin/session/route.ts"),
+  read("../app/account-gateway.tsx"),read("../app/api/session/start/route.ts"),read("../app/api/auth/google/start/route.ts"),read("../app/api/auth/google/callback/route.ts"),read("../app/api/auth/google/create/route.ts"),read("../app/api/auth/google/status/route.ts"),read("../app/google-auth.ts"),read("../app/components/settings-page-client.tsx"),read("../db/schema.ts"),read("../drizzle/0020_secret_satana.sql"),read("../package.json"),read("../app/api/admin/session/route.ts"),
 ]);
 
 test("replaces player passkeys with Google login and explicit account creation", () => {

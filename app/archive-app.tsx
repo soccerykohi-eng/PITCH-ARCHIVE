@@ -41,9 +41,7 @@ import {
   FileText,
   LayoutDashboard,
   LibraryBig,
-  KeyRound,
   PackageOpen,
-  Settings,
   ShieldCheck,
   Sparkles,
   UsersRound,
@@ -1206,8 +1204,6 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
   const [adminView, setAdminView] = useState<
     "overview" | "players" | "packs" | "cards" | "coins"
   >("packs");
-  const [googleLinked, setGoogleLinked] = useState<boolean | null>(null);
-  const [adminGoogleLinked, setAdminGoogleLinked] = useState<boolean | null>(null);
   const [managedUser, setManagedUser] = useState<UserView | null>(null);
   const [activeTab, setActiveTab] = useState<string>(routeTab);
   function openAdmin(view: typeof adminView) {
@@ -1261,30 +1257,6 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
       });
     return () => controller.abort();
   }, [needsCatalog, catalogRevision, dashboard.session.role]);
-  useEffect(() => {
-    if (activeTab !== "menu" || dashboard.session.role === "admin") return;
-    const controller=new AbortController();
-    void fetch("/api/auth/google/status",{ cache:"no-store",signal:controller.signal })
-      .then(async (response) => {
-        if (!response.ok) return;
-        const result=await response.json() as { linked:boolean;email:string | null };
-        setGoogleLinked(result.linked);
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [activeTab, dashboard.session.email, dashboard.session.role]);
-  useEffect(() => {
-    if (activeTab !== "menu" || dashboard.session.role !== "admin") return;
-    const controller=new AbortController();
-    void fetch("/api/admin/auth/google/status",{ cache:"no-store",signal:controller.signal })
-      .then(async (response) => {
-        if (!response.ok) return;
-        const result=await response.json() as { linked:boolean;email:string | null };
-        setAdminGoogleLinked(result.linked);
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [activeTab, dashboard.session.email, dashboard.session.role]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 3000);
@@ -1584,42 +1556,6 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
               onChanged={() => void load()}
               onNotice={setNotice}
             />
-            <p className="menu-section-label">アカウント</p><div className="menu-list">
-              <button type="button" onClick={() => router.push("/settings")}>
-                <Settings />
-                <span>
-                  <strong>アカウント設定</strong>
-                  <small>名前とプロフィール画像を変更</small>
-                </span>
-                <ChevronRight />
-              </button>
-              {!isAdmin && googleLinked === false ? (
-                <a href="/api/auth/google/start?mode=link">
-                  <KeyRound aria-hidden="true" />
-                  <span><strong>Googleアカウントを連携</strong><small>データを保護して別の端末でも復元</small></span>
-                  <ChevronRight aria-hidden="true" />
-                </a>
-              ) : !isAdmin && googleLinked === true ? (
-                <button type="button" onClick={() => router.push("/settings")}>
-                  <KeyRound aria-hidden="true" />
-                  <span><strong>Googleアカウント</strong><small>アカウントは保護されています</small></span>
-                  <b className="menu-status">連携済み</b>
-                </button>
-              ) : null}
-              {isAdmin && adminGoogleLinked === false ? (
-                <button type="button" onClick={() => router.push("/settings")}>
-                  <KeyRound aria-hidden="true" />
-                  <span><strong>管理者Googleアカウント</strong><small>連携設定を完了してください</small></span>
-                  <ChevronRight aria-hidden="true" />
-                </button>
-              ) : isAdmin && adminGoogleLinked === true ? (
-                <button type="button" onClick={() => router.push("/settings")}>
-                  <KeyRound aria-hidden="true" />
-                  <span><strong>管理者Googleアカウント</strong><small>本人確認を設定済み</small></span>
-                  <b className="menu-status">連携済み</b>
-                </button>
-              ) : null}
-            </div>
             {isAdmin ? <>
               <p className="menu-section-label">運営</p><div className="menu-list">
                 <button
