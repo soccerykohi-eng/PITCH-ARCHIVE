@@ -948,3 +948,63 @@ dialog.pa-box:not([open]) {
 .pack-limit-field input { width:100%; min-height:44px; font-size:16px; }
 .pack-limit-field small { color:var(--pa-text-2); line-height:1.6; }
 .pack-limit-field:has([aria-invalid=true]) small { color:#ffb0a8; }
+
+.pa-edit-fan {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 24px;
+  background: #10140bc9;
+  font-size: 13px;
+}
+dialog.pa-fan-editor {
+  max-height: 90dvh;
+  grid-template-rows: auto auto auto minmax(78px, 1fr) auto;
+  padding: 16px;
+  gap: 12px;
+}
+.pa-fan-editor strong { font-size: 17px; }
+.pa-fan-editor .pa-line button { padding: 9px 0 9px 10px; }
+.pa-fan-editor .pa-btn { width: 100%; }
+.pa-fan-editor p { margin: 4px 0; font-size: 12px; }
+.pa-slots {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.pa-slots button {
+  width: min(29%, 14dvh);
+  padding: 4px;
+  border-radius: 11px;
+  background: #272d24;
+  font-weight: 800;
+}
+.pa-slots button[aria-pressed="true"], .pa-options b {
+  background: var(--pa-accent);
+  color: #14170f;
+}
+.pa-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 9px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pa-options button { position: relative; }
+.pa-options img, .pa-slots img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 5/7;
+  object-fit: contain;
+  border-radius: 7px;
+}
+.pa-options b {
+  position: absolute;
+  bottom: 5px;
+  left: 5px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+}

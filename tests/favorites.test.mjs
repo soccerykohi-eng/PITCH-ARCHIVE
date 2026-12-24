@@ -88,3 +88,33 @@ test("rejects unsigned requests, switched sessions, invalid data and unowned car
   assert.deepEqual(await phone.read(), []);
   assert.deepEqual(await device("two").read(), []);
 });
+
+test("home selection persists across devices without dropping other stars", async t => {
+  const { device, sql } = setup(t);
+  const phone = device("one"), desktop = device("one"), other = device("two");
+  await other.put({ importIds: ["a","d"] });
+  await phone.put({ importIds: ["a","b","c"] });
+  assert.equal((await phone.put({ homeIds: ["c","a","b"] })).status, 200);
+  sql.exec("UPDATE collection SET quantity=1 WHERE user_email='one' AND card_id='d'");
+  await desktop.put({ id:"d", favorite:true });
+  assert.deepEqual(await phone.read(), ["c","a","b","d"]);
+  await phone.put({ homeIds: ["a","d","c"] });
+  assert.deepEqual(await desktop.read(), ["a","d","c","b"]);
+  assert.deepEqual(await other.read(), ["a","d"]);
+});
+
+test("invalid or stale home selections cannot partially change the fan", async t => {
+  const { device, sql } = setup(t);
+  const user = device("one");
+  await user.put({ importIds: ["a","b"] });
+  for (const homeIds of [[], ["a","a"], ["a","b","c","d"], null]) {
+    assert.equal((await user.put({ homeIds })).status, 400);
+  }
+  assert.equal((await user.put({ homeIds:["b","c"] })).status, 409);
+  assert.deepEqual(await user.read(), ["a","b"]);
+  await user.put({ homeIds:["b","a"] });
+  await user.put({ importIds:["c"] });
+  sql.exec("UPDATE collection SET quantity=0 WHERE user_email='one' AND card_id='c'");
+  assert.equal((await user.put({ homeIds:["a","c"] })).status, 409);
+  assert.deepEqual(await user.read(), ["b","a"]);
+});

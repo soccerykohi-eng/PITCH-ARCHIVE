@@ -6,6 +6,7 @@ type Favorites = {
   ids: string[];
   saving: boolean;
   saveError: string;
+  saveHome: (homeIds: string[]) => Promise<boolean>;
   toggle: (id: string) => void;
 };
 const Context = createContext<Favorites | null>(null);
@@ -16,7 +17,7 @@ export function useFavorites() {
   return value;
 }
 
-async function sync(account: string, change?: { importIds: string[] } | { id: string; favorite: boolean }) {
+async function sync(account: string, change?: { homeIds: string[] } | { importIds: string[] } | { id: string; favorite: boolean }) {
   const response = await fetch("/api/favorites", {
     cache: "no-store",
     ...(change && {
@@ -98,26 +99,31 @@ export function FavoritesProvider({ account, initialIds, enabled, children }: {
     };
   }, [enabled, refresh]);
 
-  async function toggle(id: string) {
-    if (!enabled || writing.current) return;
-    const favorite = !ids.includes(id);
+  async function save(change: { homeIds: string[] } | { id: string; favorite: boolean }) {
+    if (!enabled || writing.current) return false;
     writing.current = true;
     ++generation.current;
     setSaving(true);
     setSaveError("");
-    setIds(favorite ? [id, ...ids] : ids.filter(item => item !== id));
+    if ("id" in change && !change.favorite) setIds(ids.filter(item => item !== change.id));
     try {
-      setIds(await sync(account, { id, favorite }));
-    } catch {
+      setIds(await sync(account, change));
+      return true;
+    } catch (error) {
       setIds(ids);
-      setSaveError("保存できませんでした。再試行してください");
+      setSaveError(error instanceof Error && error.message.startsWith("お気に入りが変更")
+        ? error.message : "保存できませんでした。再試行してください");
+      return false;
     } finally {
       writing.current = false;
       setSaving(false);
     }
   }
 
-  return <Context.Provider value={{ ids: enabled ? ids : [], saving, saveError, toggle }}>
+  return <Context.Provider value={{ ids: enabled ? ids : [], saving, saveError,
+    toggle: id => void save({ id, favorite: !ids.includes(id) }),
+    saveHome: homeIds => save({ homeIds }),
+  }}>
     {children}
   </Context.Provider>;
 }
