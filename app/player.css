@@ -1530,6 +1530,7 @@ dialog.pa-fan-editor {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: clamp(16px, 4.7vw, 21px);
   letter-spacing: .035em;
+  -webkit-user-select: all;
   user-select: all;
   overflow-wrap: anywhere;
   line-height: 1.3;
