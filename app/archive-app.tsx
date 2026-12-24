@@ -812,7 +812,7 @@ function AdminPack({
       {manageOpen ? (
         <div className="admin-pack-manager">
           <Dialog open={limitOpen} onOpenChange={setLimitOpen}>
-            <DialogContent>
+            <DialogContent className="pa-action-dialog">
               <DialogHeader>
                 <DialogTitle>開封上限を変更</DialogTitle>
                 <DialogDescription>{pack.name}</DialogDescription>
