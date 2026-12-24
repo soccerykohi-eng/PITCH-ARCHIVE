@@ -27,6 +27,7 @@
 .player-app-shell :is(button, a) {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
 }
 .player-app-shell .network-nav.app-bottom-navigation {
   display: grid !important;
