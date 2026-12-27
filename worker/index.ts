@@ -1,8 +1,8 @@
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import handler from "vinext/server/app-router-entry";
 
-interface Env {
-  ASSETS: Fetcher;
+export interface Env {
+  ASSETS: NonNullable<Parameters<typeof handler.fetch>[1]>["ASSETS"];
   DB: D1Database;
   CARD_IMAGES: KVNamespace;
   SESSION_SECRET?: string;
