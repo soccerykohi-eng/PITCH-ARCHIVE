@@ -32,7 +32,7 @@ export async function PUT(request: Request) {
     if (!Array.isArray(ids) || !ids.length || ids.length > 3 || !ids.every(validId) || new Set(ids).size !== ids.length) {
       return Response.json({ error: "表示するカードを確認してください" }, { status: 400, headers });
     }
-    const [, rows] = await db.batch([setHomeFavorites(db, member.email, ids), favoriteList(db, member.email)]);
+    const [, rows] = await db.batch<Record<string, unknown>>([setHomeFavorites(db, member.email, ids), favoriteList(db, member.email)]);
     const saved = favoriteIds(rows.results);
     if (ids.some((id, index) => saved[index] !== id)) {
       return Response.json({ error: "お気に入りが変更されました。選び直してください" }, { status: 409, headers });
@@ -43,7 +43,7 @@ export async function PUT(request: Request) {
     ? { importIds: [...new Set<string>(body.importIds)] }
     : validId(body.id) && typeof body.favorite === "boolean" ? { id: body.id, favorite: body.favorite } : null;
   if (!change) return Response.json({ error: "カードを確認してください" }, { status: 400, headers });
-  const [, rows] = await db.batch([changeFavorites(db, member.email, change), favoriteList(db, member.email)]);
+  const [, rows] = await db.batch<Record<string, unknown>>([changeFavorites(db, member.email, change), favoriteList(db, member.email)]);
   const ids = favoriteIds(rows.results);
   if ("id" in change && change.favorite && !ids.includes(change.id)) {
     return Response.json({ error: "所持しているカードのみ登録できます" }, { status: 409, headers });

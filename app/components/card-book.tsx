@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowDownUp, Check, Grid2X2, Grid3X3, LayoutGrid, LockKeyhole, Search, SlidersHorizontal, Star, Trophy, X } from "lucide-react";
 import { useAppData } from "./app/app-data-provider";
 import { catalog, useFavorites } from "./album";
+import { albumStats } from "./album-stats";
 import { useNewCards } from "./card-new";
 import type { SharedCard } from "../types";
 
@@ -56,10 +57,12 @@ export default function CardBook({ open: openCard, totalCardCount }: {
   const options = useMemo(() => new Map(keys.map(key => [
     key, [...new Set(all.map(card => card[key]).filter(Boolean))].sort(),
   ] as const)), [all]);
+  const favorites = useMemo(() => new Set(ids), [ids]);
+  const { series: totals, rarity, complete } = useMemo(() => albumStats(all, owned), [all, owned]);
   const source = book ? all : dashboard.collection;
   const term = query.trim().toLocaleLowerCase();
   const visible = source.filter(card =>
-    (!filters.favorites || (ids.includes(card.id) && owned.has(card.id))) &&
+    (!filters.favorites || (favorites.has(card.id) && owned.has(card.id))) &&
     (!filters.duplicates || (card.quantity ?? 1) > 1) &&
     (filters.rarity === "ALL" || card.rarity === filters.rarity) &&
     keys.every(key => !filters[key] || card[key] === filters[key]) &&
@@ -71,15 +74,6 @@ export default function CardBook({ open: openCard, totalCardCount }: {
     visible.sort((a,b) => rarities.indexOf(b.rarity) - rarities.indexOf(a.rarity));
   if (order === "name") visible.sort((a,b) => a.name.localeCompare(b.name,"ja"));
 
-  const totals = new Map<string, { total: number; collected: number }>();
-  if (order === "series") {
-    for (const card of all) {
-      const group = totals.get(card.series) ?? { total: 0, collected: 0 };
-      group.total++;
-      if (owned.has(card.id)) group.collected++;
-      totals.set(card.series, group);
-    }
-  }
   const groups = new Map<string, SharedCard[]>();
   for (const card of visible) {
     const key = order === "series" ? card.series : "";
@@ -99,6 +93,24 @@ export default function CardBook({ open: openCard, totalCardCount }: {
         <h1>コレクション</h1>
         <span>{dashboard.collection.length}種類 · {totalCardCount}枚</span>
       </header>
+      <details className="album-stats">
+        <summary><Trophy size={17} aria-hidden="true"/> 収集記録
+          <b>{complete} / {totals.size} シリーズ完成</b>
+        </summary>
+        <dl>
+          {Object.entries(rarity).map(([label, value]) =>
+            <div key={label}><dt>{label}</dt><dd>{value}種類</dd></div>)}
+        </dl>
+        <ul>
+          {([
+            ["初めての1枚", owned.size > 0],
+            ["10種類を収集", owned.size >= 10],
+            ["シリーズを完成", complete > 0],
+          ] as const).map(([label, achieved]) => <li key={String(label)} data-achieved={achieved}>
+            {label}<strong>{achieved ? "達成" : "未達成"}</strong>
+          </li>)}
+        </ul>
+      </details>
       <div className="album-tabs" role="group" aria-label="コレクション表示">
         <button aria-pressed={!book} onClick={() => switchView(false)}>所持カード</button>
         <button aria-pressed={book} onClick={() => switchView(true)}>カード図鑑</button>
@@ -187,7 +199,7 @@ export default function CardBook({ open: openCard, totalCardCount }: {
                 <button key={card.id} aria-label={`${card.name}・${card.rarity}・${card.quantity ?? 1}枚所持`}
                   onClick={() => openCard(card, visibleCollection)}>
                   <img loading="lazy" decoding="async" src={card.previewUrl ?? card.imageUrl} alt={card.name}/>
-                  {ids.includes(card.id) && <Star className="album-star" size={16} fill="currentColor"/>}
+                  {favorites.has(card.id) && <Star className="album-star" size={16} fill="currentColor"/>}
                   {(card.quantity ?? 1) > 1 && <b>×{card.quantity}</b>}
                   {newIds.has(card.id) ? <small>NEW</small> : null}
                 </button>

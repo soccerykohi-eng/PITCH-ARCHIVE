@@ -10,11 +10,6 @@ export async function getDashboardData(member: AppMember): Promise<Dashboard> {
   if (member.status !== "approved") return { session:member,packs:[],collection:[],users:[] };
 
   const db=getRawDb();
-  await db.prepare("DELETE FROM cards WHERE id IN ('haaland','zakaria','nuno')").run();
-  if (member.role === "admin") {
-    await db.prepare("DELETE FROM collection WHERE user_email = ? AND card_id = 'bellingham-noble' AND source_pack_id IS NULL").bind(member.email).run();
-  }
-
   const [packs,collection]=await Promise.all([
     getPacksForUser(member.email,member.role === "admin"),
     getCollection(member.email),
@@ -30,14 +25,11 @@ export async function getDashboardData(member: AppMember): Promise<Dashboard> {
       FROM users u LEFT JOIN google_identities gi ON gi.user_email=u.email ORDER BY u.created_at DESC`).all<DashboardUserRow>();
     users=result.results.map(({ avatarKey,...user }:DashboardUserRow) => ({ ...user,avatarUrl:avatarKey ? `/api/avatar/${encodeURIComponent(avatarKey)}` : null }));
   }
-  const [social,news,gifts,stars]=await db.batch([
+  const [social,gifts,stars]=await db.batch<Record<string, unknown>>([
     db.prepare(`SELECT
       (SELECT COUNT(*) FROM friendships WHERE (user_a_email=? OR user_b_email=?) AND requested_by<>? AND status='pending') AS requests,
       (SELECT COUNT(*) FROM trades WHERE recipient_email=? AND status='pending') AS trades`)
       .bind(member.email,member.email,member.email,member.email),
-    db.prepare(`SELECT title,message FROM announcements a WHERE publish_at<=? AND
-      (audience='all' OR EXISTS(SELECT 1 FROM announcement_recipients WHERE announcement_id=a.id AND user_email=?))
-      ORDER BY publish_at DESC LIMIT 3`).bind(Date.now(),member.email),
     db.prepare(`SELECT n.id,n.message,n.read_at AS claimed,n.created_at AS created,
         json_extract(a.detail,'$.amount') AS amount FROM notifications n
         JOIN audit_logs a ON a.id=n.reference_id AND a.target_type='gift'
@@ -45,6 +37,5 @@ export async function getDashboardData(member: AppMember): Promise<Dashboard> {
     favoriteList(db,member.email),
   ]);
   return { session:member,packs,collection,users,favorites:favoriteIds(stars.results),gifts:gifts.results as Dashboard["gifts"],
-    requests:Number((social.results[0] as Record<string,number>)?.requests??0),trades:Number((social.results[0] as Record<string,number>)?.trades??0),
-    news:news.results as {title:string;message:string}[] };
+    requests:Number((social.results[0] as Record<string,number>)?.requests??0),trades:Number((social.results[0] as Record<string,number>)?.trades??0) };
 }

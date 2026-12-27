@@ -96,10 +96,15 @@ export function AppDataProvider({ children,initialDashboard }: { children: React
       if (!document.hidden && !currentRequest.current && Date.now() - lastRefresh.current >= 30_000)
         void refreshDashboard();
     };
+    const reconnect = () => {
+      if (!document.hidden && !currentRequest.current) void refreshDashboard();
+    };
     revalidate();
+    window.addEventListener("online", reconnect);
     window.addEventListener("focus", revalidate);
     document.addEventListener("visibilitychange", revalidate);
     return () => {
+      window.removeEventListener("online", reconnect);
       window.removeEventListener("focus", revalidate);
       document.removeEventListener("visibilitychange", revalidate);
     };

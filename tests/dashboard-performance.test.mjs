@@ -75,3 +75,42 @@ test("batched friend collections stay scoped to the requested owners",async () =
   assert.ok(!("owner" in both.get("v")[0]));
   sql.close();
 });
+
+test("album progress counts distinct cards and complete series from current holdings", () => {
+  const stats = Function(compile("components/album-stats.ts")+"\nreturn albumStats;")();
+  const cards = [
+    { id:"a", series:"One", rarity:"CORE" },
+    { id:"b", series:"One", rarity:"RARE" },
+    { id:"c", series:"Two", rarity:"ICON" },
+  ];
+  assert.equal(stats([], new Map()).complete, 0);
+  const owned = new Map([["a", 3], ["c", 1]]);
+  const result = stats(cards, owned);
+  assert.deepEqual(result.rarity, { CORE:1, RARE:0, ELITE:0, ICON:1 });
+  assert.deepEqual(result.series.get("One"), { collected:1, total:2 });
+  assert.equal(result.complete, 1);
+  owned.set("b", 1);
+  assert.equal(stats(cards, owned).complete, 2);
+  owned.delete("c");
+  assert.equal(stats(cards, owned).complete, 1);
+});
+
+test("dashboard reads never clean up traded cards or query retired announcements", async () => {
+  const db = {
+    prepare(sql) {
+      assert.match(sql, /^\s*SELECT\b/i);
+      assert.doesNotMatch(sql, /\b(announcements|news|delete)\b/i);
+      return { bind() { return this; }, all: async () => ({ results:[] }) };
+    },
+    batch: async statements => statements.map(() => ({ results:[] })),
+  };
+  const get = Function("getRawDb","getPacksForUser","getCollection","favoriteList","favoriteIds",
+    compile("server-dashboard.ts")+"\nreturn getDashboardData;")(
+    () => db, async () => [], async () => [], () => ({}), () => [],
+  );
+  for (const role of ["admin","user"]) {
+    const result = await get({ role, email:"u", status:"approved" });
+    assert.deepEqual(result.gifts, []);
+    assert.equal(result.trades, 0);
+  }
+});
