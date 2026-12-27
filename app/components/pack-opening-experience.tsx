@@ -1,4 +1,5 @@
 "use client";
+import ArchiveImage from "./archive-image";
 
 import { useEffect,useRef,useState,type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
@@ -98,7 +99,7 @@ export default function PackOpeningExperience({ pack,onClaimed,onClose,onViewCol
           <div className={`native-pack-stage ${swiping ? "is-swiping" : ""}`} onPointerDown={beginSwipe} onPointerMove={moveSwipe} onPointerUp={endSwipe} onPointerCancel={cancelSwipe} role="slider" aria-label="パックを右にスワイプして開封" aria-valuemin={0} aria-valuemax={THRESHOLD} aria-valuenow={Math.min(THRESHOLD,swipeDistance)}>
             <div className="native-pack" style={{ transform:phase === "ready" ? `translateX(${swipeDistance}px) scale(${1+swipeDistance/1800})` : undefined }}>
               <div className="native-pack-top"><span>PA</span><small>FOOTBALL CARD</small></div>
-              {pack.cards[0] ? <img src={pack.cards[0].imageUrl} alt="" /> : null}
+              {pack.cards[0] ? <ArchiveImage src={pack.cards[0].imageUrl} alt="" /> : null}
               <div className="native-pack-bottom"><strong>{pack.name}</strong><small>{pack.openCount === 0 ? "FIRST PACK FREE" : "100 COINS · 1 RANDOM CARD"}</small></div>
               <i aria-hidden="true" />
             </div>
@@ -107,7 +108,7 @@ export default function PackOpeningExperience({ pack,onClaimed,onClose,onViewCol
           {phase === "opening" ? <p className="pack-opening-wait">OPENING...</p> : <div className="pack-opening-controls"><NativeBackButton onClick={close}/><button type="button" className="pack-opening-accessible-action" onClick={() => void openPack()}>{pack.openCount === 0 ? "無料で開封" : "100コインで開封"}</button></div>}
         </> : null}
         {resultCard ? <div className="pack-opening-result">
-          <div className="native-revealed-card"><img src={resultCard.imageUrl} alt={`${resultCard.name}のカード`} /></div>
+          <div className="native-revealed-card"><ArchiveImage src={resultCard.imageUrl} alt={`${resultCard.name}のカード`} /></div>
           <div className="pack-result-copy"><span>{resultCard.rarity}</span><h2>{resultCard.name}</h2><p>{resultCard.rarity} · {resultCard.series}</p></div>
           <div className="pack-result-actions"><button type="button" onClick={viewCollection}>コレクションで見る</button><button type="button" onClick={close}>閉じる</button></div>
         </div> : null}

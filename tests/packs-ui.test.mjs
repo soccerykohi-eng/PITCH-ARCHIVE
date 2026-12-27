@@ -122,8 +122,8 @@ test("shows unique pack progress and the release deadline in Japan time", async 
     compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 },
   });
   const icon = () => null;
-  const Pack = Function("React", "useState", "useRef", "Button", "Sparkles", "ChevronLeft", "ChevronRight", "PackageOpen", outputText + "\nreturn PublicPack;")(
-    React, React.useState, React.useRef, "button", icon, icon, icon, icon,
+  const Pack = Function("React", "useState", "useRef", "Button", "Sparkles", "ChevronLeft", "ChevronRight", "PackageOpen", "ArchiveImage", outputText + "\nreturn PublicPack;")(
+    React, React.useState, React.useRef, "button", icon, icon, icon, icon, "img",
   );
   const cards = ["a", "b"].map(id => ({ id, name: id }));
   function render(owned, endAt = null, openLimit = 0, openCount = 0) {

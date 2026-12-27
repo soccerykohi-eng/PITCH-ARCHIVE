@@ -1,4 +1,5 @@
 "use client";
+import ArchiveImage from "../../components/archive-image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import GiftBox from "../../components/gift-box";
 import Link from "next/link";
@@ -27,7 +28,7 @@ export default function Home() {
     <main className="pa-home">
       <header>
         <Link href="/settings?from=home">
-          {s.avatarUrl ? <img src={s.avatarUrl} alt="" /> : <UserRound />}
+          {s.avatarUrl ? <ArchiveImage src={s.avatarUrl} alt="" /> : <UserRound />}
           <b>{s.displayName}</b>
         </Link>
         <span>
@@ -42,7 +43,7 @@ export default function Home() {
         </button>
       )}
       <section className="pa-hero">
-        {top[0] && <img className="pa-blur" alt="" src={top[0].imageUrl} />}
+        {top[0] && <ArchiveImage className="pa-blur" alt="" src={top[0].imageUrl} />}
         <div className="pa-line">
           <small>PITCH ARCHIVE</small>
           {favorites.length > 1 ? (
@@ -55,7 +56,7 @@ export default function Home() {
           <div className="pa-fan">
             {top.map((c) => (
               <button key={c.id} onClick={() => view(c)}>
-                <img src={c.imageUrl} alt={c.name} />
+                <ArchiveImage src={c.imageUrl} alt={c.name} />
               </button>
             ))}
           </div>
@@ -103,7 +104,7 @@ export default function Home() {
           <div className="pa-recent">
             {collection.slice(0, 8).map((c) => (
               <button key={c.id} onClick={() => view(c)}>
-                <img loading="lazy" decoding="async" alt={c.name} src={c.previewUrl ?? c.imageUrl} />
+                <ArchiveImage loading="lazy" decoding="async" alt={c.name} src={c.previewUrl ?? c.imageUrl} />
               </button>
             ))}
           </div>
@@ -160,7 +161,7 @@ function FanEditor({ cards, close }: { cards: SharedCard[]; close: () => void })
       <div className="pa-slots">
         {[1, 0, 2].map(i => slots[i] && (
           <button key={i} aria-pressed={target === i} onClick={() => select(i)}>
-            <img src={slots[i].imageUrl} alt={slots[i].name} />
+            <ArchiveImage src={slots[i].imageUrl} alt={slots[i].name} />
             {positions[i]}
           </button>
         ))}
@@ -174,7 +175,7 @@ function FanEditor({ cards, close }: { cards: SharedCard[]; close: () => void })
           const slot = slots.findIndex(item => item.id === card.id);
           return (
             <button key={card.id} disabled={saving} onClick={() => place(card)}>
-              <img loading="lazy" src={card.previewUrl || card.imageUrl} alt={card.name} />
+              <ArchiveImage loading="lazy" src={card.previewUrl || card.imageUrl} alt={card.name} />
               {slot >= 0 && <b>{positions[slot]}</b>}
             </button>
           );

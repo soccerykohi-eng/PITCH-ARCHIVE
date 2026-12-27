@@ -43,8 +43,8 @@ export function AppDataProvider({ children,initialDashboard }: { children: React
   const currentRoot=rootPath(pathname);
   const activeRoot=optimisticRoot?.from===pathname ? optimisticRoot.to : currentRoot;
   const positions=useRef(new Map<string,number>());
+  if (optimisticRoot && optimisticRoot.from !== pathname) setOptimisticRoot(null);
   useEffect(()=>{
-    setOptimisticRoot(null);
     const frame=requestAnimationFrame(()=>scrollSurface().scrollTo(0,positions.current.get(pathname) ?? 0));
     return ()=>cancelAnimationFrame(frame);
   },[pathname]);
@@ -60,7 +60,8 @@ export function AppDataProvider({ children,initialDashboard }: { children: React
   },[pathname]);
 
   // Only passive refreshes reuse the in-memory snapshot. Mutations always revalidate.
-  const lastRefresh = useRef(Date.now());
+  const lastRefresh = useRef(0);
+  useEffect(() => { lastRefresh.current = Date.now(); }, []);
   const currentRequest = useRef<AbortController | null>(null);
   const refreshDashboard = useCallback(async () => {
     currentRequest.current?.abort();
