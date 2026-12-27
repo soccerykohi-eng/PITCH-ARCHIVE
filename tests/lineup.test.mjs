@@ -7,23 +7,24 @@ import { readFileSync } from "node:fs";
 const read = path => readFileSync(new URL("../"+path, import.meta.url),"utf8");
 const source = (read("app/lineup.ts")+"\n"+read("app/api/lineup/route.ts"))
   .replace(/^import .*$/gm,"").replace(/^export /gm,"");
-const build = Function("requireApprovedMember","getRawDb",
-  stripTypeScriptTypes(source)+"\nreturn {GET, PUT, place, reshape, validLineup};");
+const migration = read("drizzle/0022_best_eleven.sql");
+const build = Function("migration","requireApprovedMember","getRawDb",
+  stripTypeScriptTypes(source)+"\nreturn {GET, PUT, place, reshape, validLineup};").bind(null, migration);
 
-function fixture() {
+function fixture(migrated = true) {
   const sql = new DatabaseSync(":memory:");
   sql.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE users(email TEXT PRIMARY KEY);
     CREATE TABLE collection(user_email TEXT,card_id TEXT,quantity INTEGER,PRIMARY KEY(user_email,card_id));
     INSERT INTO users VALUES ('a'),('b');
     INSERT INTO collection VALUES ('a','one',2),('a','two',1),('b','three',1);`);
-  sql.exec(read("drizzle/0022_best_eleven.sql"));
+  if (migrated) sql.exec(migration);
   const db = {
     prepare(query) {
-      const stmt = sql.prepare(query);
-      return { bind: (...args) => ({
-        all: () => ({results:stmt.all(...args)}),
-        run: () => ({meta:stmt.run(...args)}),
+      const stmt = () => sql.prepare(query);
+      return { all: () => ({results:stmt().all()}), run: () => ({meta:stmt().run()}), bind: (...args) => ({
+        all: () => ({results:stmt().all(...args)}),
+        run: () => ({meta:stmt().run(...args)}),
       }) };
     },
     batch(items) {
@@ -95,5 +96,20 @@ test("only losing the last copy clears its slot, even after reacquisition", asyn
   assert.equal((await a.read()).slots[0],"one");
   sql.exec("DELETE FROM collection WHERE card_id='one'; INSERT INTO collection VALUES ('a','one',1)");
   assert.deepEqual((await a.read()).slots.slice(0,2),[null,"two"]);
+  sql.close();
+});
+
+test("unmigrated reads are side-effect free and first saves can race safely", async () => {
+  const {sql,a,b} = fixture(false);
+  const team = await a.read();
+  assert.equal(sql.prepare("SELECT count(*) n FROM sqlite_master WHERE name LIKE 'lineup%'").get().n,0);
+  team.slots[0] = "one";
+  const other = {...team,slots:team.slots.with(0,"three")};
+  const responses = await Promise.all([a.save(team),b.save(other)]);
+  assert.deepEqual(responses.map(r => r.status),[200,200]);
+  sql.exec(migration);
+  assert.deepEqual((await a.read()).slots,team.slots);
+  assert.deepEqual((await b.read()).slots,other.slots);
+  assert.equal(sql.prepare("SELECT sum(quantity) n FROM collection").get().n,4);
   sql.close();
 });

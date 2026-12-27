@@ -2,14 +2,24 @@ import { requireApprovedMember } from "@/app/server-auth";
 import { getRawDb } from "@/db";
 import { validLineup, type Formation } from "@/app/lineup";
 
+import migration from "../../../drizzle/0022_best_eleven.sql?raw";
+
+async function hasLineupTables(db: D1Database) {
+  const {results} = await db.prepare(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('lineups','lineup_slots')"
+  ).all();
+  return results.length === 2;
+}
+
 export async function GET() {
   const {member, response} = await requireApprovedMember();
   if (!member || response) return response;
-  const {results} = await getRawDb().prepare(`
+  const db = getRawDb();
+  const {results} = await hasLineupTables(db) ? await db.prepare(`
     SELECT l.formation, l.revision, s.slot, s.card_id
     FROM lineups l LEFT JOIN lineup_slots s ON s.user_email=l.user_email
     WHERE l.user_email=?`).bind(member.email)
-    .all<{formation: Formation; revision: string; slot: number|null; card_id: string|null}>();
+    .all<{formation: Formation; revision: string; slot: number|null; card_id: string|null}>() : {results: []};
   const slots = Array<string|null>(11).fill(null);
   for (const row of results) if (row.slot !== null) slots[row.slot] = row.card_id;
   return Response.json({
@@ -23,6 +33,12 @@ export async function PUT(request: Request) {
   const body = await request.json().catch(() => null);
   if (!validLineup(body)) return Response.json({error:"編成内容を確認してください"},{status:400});
   const db = getRawDb();
+  // Deployments without a migration runner can bootstrap only this additive
+  // migration. IF NOT EXISTS also handles concurrent first saves.
+  if (!body.revision && !await hasLineupTables(db)) {
+    const statements = migration.split("--> statement-breakpoint");
+    await db.batch(statements.map(sql => db.prepare(sql.trim())));
+  }
   const email = member.email;
   const revision = crypto.randomUUID();
   const slots = JSON.stringify(body.slots);
