@@ -3,7 +3,7 @@ import ArchiveImage from "./archive-image";
 
 import { useEffect, useSyncExternalStore, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDownUp, Check, Grid2X2, Grid3X3, LayoutGrid, LockKeyhole, Search, SlidersHorizontal, Star, Trophy, X } from "lucide-react";
+import { Network, ChevronRight, ArrowDownUp, Check, Grid2X2, Grid3X3, LayoutGrid, LockKeyhole, Search, SlidersHorizontal, Star, Trophy, X } from "lucide-react";
 import { useAppData } from "./app/app-data-provider";
 import { catalog, useFavorites } from "./album";
 import { albumStats } from "./album-stats";
@@ -90,6 +90,7 @@ export default function CardBook({ open: openCard, totalCardCount }: {
         <h1>コレクション</h1>
         <span>{dashboard.collection.length}種類 · {totalCardCount}枚</span>
       </header>
+      <Link href="/collection/lineup" className="xi-link"><Network size={20}/>ベストイレブン<ChevronRight size={18}/></Link>
       <details className="album-stats">
         <summary><Trophy size={17} aria-hidden="true"/> 収集記録
           <b>{complete} / {totals.size} シリーズ完成</b>

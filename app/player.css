@@ -1746,3 +1746,12 @@ dialog.pa-fan-editor {
   color: var(--pa-bg);
   font-weight: 750;
 }
+
+.album .xi-link {
+  display:flex; align-items:center; gap:10px; padding:13px 16px;
+  background:linear-gradient(105deg,#25351d,var(--pa-surface-1));
+  border:1px solid #34422b; border-radius:var(--pa-radius-md,16px);
+  font-size:14px; font-weight:750; color:var(--pa-text-1);
+}
+.xi-link svg { color:var(--pa-accent) }
+.xi-link svg:last-child { margin-left:auto }

@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { foreignKey, unique, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const users = sqliteTable("users", {
   email: text("email").primaryKey(),
@@ -247,3 +247,22 @@ export const adminGoogleIdentities = sqliteTable("admin_google_identities", {
   createdAt: integer("created_at", { mode:"timestamp_ms" }).notNull(),
   lastVerifiedAt: integer("last_verified_at", { mode:"timestamp_ms" }),
 });
+
+export const lineups = sqliteTable("lineups", {
+  userEmail: text("user_email").primaryKey().references(() => users.email, { onDelete: "cascade" }),
+  formation: text("formation").notNull(),
+  revision: text("revision").notNull(),
+});
+
+export const lineupSlots = sqliteTable("lineup_slots", {
+  userEmail: text("user_email").notNull().references(() => lineups.userEmail, { onDelete: "cascade" }),
+  slot: integer("slot").notNull(),
+  cardId: text("card_id").notNull(),
+}, table => [
+  primaryKey({ columns: [table.userEmail, table.slot] }),
+  unique().on(table.userEmail, table.cardId),
+  foreignKey({
+    columns: [table.userEmail, table.cardId],
+    foreignColumns: [collection.userEmail, collection.cardId],
+  }).onDelete("cascade"),
+]);
