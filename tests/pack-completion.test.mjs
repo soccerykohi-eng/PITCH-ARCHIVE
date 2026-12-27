@@ -115,3 +115,37 @@ test("only one request can consume the last slot, and changing the cap retains p
   assert.deepEqual(state(),[0,1,2,2]);
   sql.close();
 });
+
+test("first and repeat draws skip two or more copies from any source", async () => {
+  for (const copies of [2, 4]) {
+    for (const repeat of [false, true]) {
+      const { sql, claim, state } = fixture();
+      sql.exec("INSERT INTO pack_cards VALUES ('p','b')");
+      sql.prepare("INSERT INTO collection VALUES ('me','a',?,'other',1)").run(copies);
+      if (repeat) sql.exec("INSERT INTO pack_claims VALUES ('me','p','a',1)");
+      assert.equal((await (await claim()).json()).cardId, "b");
+      assert.deepEqual(state(), [repeat ? 100 : 200, 1, Number(repeat), copies + 1]);
+      assert.equal((await claim()).status, 409);
+      sql.close();
+    }
+  }
+});
+
+test("after trading down to one, concurrent repeats can grant only one more copy", async () => {
+  const { sql, claim, state } = fixture();
+  sql.exec(`
+    INSERT INTO pack_claims VALUES ('me','p','a',1);
+    INSERT INTO collection VALUES ('me','a',2,NULL,1);
+    UPDATE collection SET quantity=1 WHERE user_email='me';
+    INSERT INTO pack_cards VALUES ('p','b');
+  `);
+  // Prefer the first card on both draws before either batch runs.
+  let rank = 0;
+  sql.function("random", () => rank++);
+  const results = await Promise.all([claim(), claim()]);
+  assert.equal(results.filter(r => r.ok).length, 1);
+  assert.deepEqual(state(), [100, 1, 1, 2]);
+  assert.equal(sql.prepare("SELECT quantity FROM collection WHERE user_email='me' AND card_id='a'").get().quantity, 2);
+  assert.equal((await (await claim()).json()).cardId, "b");
+  sql.close();
+});
