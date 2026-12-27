@@ -1,4 +1,5 @@
 "use client";
+import ArchiveImage from "./archive-image";
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ChevronLeft, ChevronRight, Layers, Maximize2, Minimize2, Star } from "lucide-react";
@@ -112,7 +113,7 @@ export default function CollectionCardViewer({ card, cards, onChange, onClose }:
         <div className="collection-viewer-art" onPointerDown={startSwipe} onPointerUp={endSwipe}
           onPointerCancel={() => { swipeOrigin.current = null; }}>
           <div className={`collection-viewer-image ${zoom ? "zoom" : ""}`} key={card.id}>
-            <img draggable={false} src={card.imageUrl} alt={`${card.name}のカード`} fetchPriority="high"/>
+            <ArchiveImage draggable={false} src={card.imageUrl} alt={`${card.name}のカード`} fetchPriority="high"/>
           </div>
         </div>
         {!zoom && (
@@ -129,7 +130,7 @@ export default function CollectionCardViewer({ card, cards, onChange, onClose }:
             {nearby.map((item, i) => (
               <button key={item.id} aria-current={item.id === card.id ? "true" : undefined}
                 aria-label={`${first + i + 1}枚目、${item.name}を表示`} onClick={() => select(item)}>
-                <img src={item.previewUrl ?? item.imageUrl} alt="" decoding="async"/>
+                <ArchiveImage src={item.previewUrl ?? item.imageUrl} alt="" decoding="async"/>
               </button>
             ))}
           </nav>

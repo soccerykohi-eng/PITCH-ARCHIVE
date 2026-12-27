@@ -1,4 +1,5 @@
 "use client";
+import ArchiveImage from "./archive-image";
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -55,7 +56,7 @@ export default function SettingsPageClient({backTo="/menu"}:{backTo?:"/home"|"/m
   return <main className="route-page">
     <header className="route-page-header"><h1>アカウント設定</h1></header>
     <section className="route-settings-section"><h2>プロフィール</h2><div className="profile-editor">
-      <div className="profile-avatar-preview">{preview || member.avatarUrl ? <img src={preview || member.avatarUrl || ""} alt="プロフィール画像のプレビュー" /> : <span>{name.slice(0, 1)}</span>}</div>
+      <div className="profile-avatar-preview">{preview || member.avatarUrl ? <ArchiveImage src={preview || member.avatarUrl || ""} alt="プロフィール画像のプレビュー" /> : <span>{name.slice(0, 1)}</span>}</div>
       <div className="profile-image-actions"><label htmlFor="profile-image">画像を選択</label><Input id="profile-image" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => setImage(event.target.files?.[0] ?? null)} />{member.avatarUrl ? <button type="button" disabled={busy} onClick={() => void removeImage()}>現在の画像を削除</button> : null}</div>
       <div className="profile-name-field"><label htmlFor="profile-name">名前</label><Input id="profile-name" maxLength={24} value={name} disabled={busy} onChange={(event) => setName(event.target.value)} /><small>{name.trim().length} / 24文字</small></div>
       <Button className="profile-save" disabled={busy || !name.trim()} onClick={() => void save()}>{busy ? "保存中…" : "変更を保存"}</Button>

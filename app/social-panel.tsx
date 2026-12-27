@@ -1,4 +1,5 @@
 "use client";
+import ArchiveImage from "./components/archive-image";
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { ArrowLeftRight, Check, ChevronRight, Search, Send, Plus, Copy, ClipboardPaste, UserRoundPlus, Inbox, Clock3 } from "lucide-react";
@@ -33,7 +34,7 @@ function MiniCard({ card, selected, onClick }: { card: SharedCard; selected?: bo
   const body = (
     <>
       <i>{selected ? "✓" : ""}</i>
-      <img src={card.previewUrl || card.imageUrl} alt={`${card.name}のカード`} loading="lazy" decoding="async" />
+      <ArchiveImage src={card.previewUrl || card.imageUrl} alt={`${card.name}のカード`} loading="lazy" decoding="async" />
       <span>
         <strong>{card.name}</strong>
         <small>
@@ -53,7 +54,7 @@ function MiniCard({ card, selected, onClick }: { card: SharedCard; selected?: bo
 }
 function PersonAvatar({ person }: { person: { displayName: string; avatarUrl: string | null } }) {
   return person.avatarUrl ? (
-    <img className="person-avatar" src={person.avatarUrl} alt="" />
+    <ArchiveImage className="person-avatar" src={person.avatarUrl} alt="" />
   ) : (
     <div className="person-avatar">{person.displayName.slice(0, 1)}</div>
   );
@@ -148,7 +149,7 @@ function FriendDetail({
         {!!featured.length && <div className="pa-showcase">
           <strong>お気に入り</strong>
           <div className="pa-fan">
-            {featured.map(c => <div key={c.id}><img src={c.previewUrl || c.imageUrl} alt={c.name}/></div>)}
+            {featured.map(c => <div key={c.id}><ArchiveImage src={c.previewUrl || c.imageUrl} alt={c.name}/></div>)}
           </div>
         </div>}
       </div>
@@ -213,9 +214,7 @@ function FriendRequests({
     const timer = window.setTimeout(() => setCopied(false), 1800);
     return () => window.clearTimeout(timer);
   }, [copied]);
-  useEffect(() => {
-    if (decision && !decisionPerson) setDecision(null);
-  }, [decision, decisionPerson]);
+  if (decision && !decisionPerson) setDecision(null);
 
   async function copy() {
     try {
@@ -616,7 +615,7 @@ function TradeComposer({
           <div className="pa-trade-selection" role="status">
             {selected ? (
               <>
-                <img src={selected.previewUrl || selected.imageUrl} alt="" />
+                <ArchiveImage src={selected.previewUrl || selected.imageUrl} alt="" />
                 <div><small>{step === 1 ? "渡すカード" : "受け取るカード"} ・ {step === 1 ? "自分が" : "相手が"}{selected.quantity ?? 1}枚所持</small><strong>{selected.name}</strong></div>
                 <Check size={21} aria-hidden="true" />
               </>

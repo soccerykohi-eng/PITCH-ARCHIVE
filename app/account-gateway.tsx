@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useRef, useState } from "react";
 import { LINE_SHARE_URL } from "./line-browser";
@@ -52,7 +53,7 @@ export default function AccountGateway({ google,inLine=false }:{ google:string;i
     </> : showCreate ? <>
       <p className="gateway-new-copy">このGoogleアカウントにはPITCH ARCHIVEアカウントがありません。</p>
       <button type="button" disabled={busy} onClick={() => void createAccount()}>{busy ? "作成中…" : "このGoogleアカウントで新しく始める"}</button>
-      <a className="gateway-back" href="/">戻る</a>
+      <Link className="gateway-back" href="/" prefetch={false}>戻る</Link>
     </> : <>
       <a className="google-login-button" href="/api/auth/google/start?mode=login"><b aria-hidden="true">G</b>Googleで続ける</a>
       <small>Googleアカウントで<br />ログイン・アカウント復元できます</small>

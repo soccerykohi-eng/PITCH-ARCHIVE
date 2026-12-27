@@ -1,6 +1,7 @@
 "use client";
+import ArchiveImage from "./archive-image";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useSyncExternalStore, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDownUp, Check, Grid2X2, Grid3X3, LayoutGrid, LockKeyhole, Search, SlidersHorizontal, Star, Trophy, X } from "lucide-react";
 import { useAppData } from "./app/app-data-provider";
@@ -24,7 +25,9 @@ export default function CardBook({ open: openCard, totalCardCount }: {
   const { ids } = useFavorites();
   const newIds = useNewCards(dashboard.session.email, dashboard.collection);
   const [book, setBook] = useState(false);
-  const [columns, resize] = useState(3);
+  const savedColumns = useSyncExternalStore(subscribeColumns, readColumns, defaultColumns);
+  const [override, resize] = useState<number>();
+  const columns = override ?? savedColumns;
   const [order, sort] = useState<Order>("date");
   const [query, search] = useState("");
   const [filters, setFilters] = useState(initial);
@@ -46,14 +49,8 @@ export default function CardBook({ open: openCard, totalCardCount }: {
     if (top != null && top < pane.getBoundingClientRect().top)
       pane.scrollTop += top - pane.getBoundingClientRect().top;
   }, [query, filters, order]);
-  useEffect(() => {
-    try {
-      const saved = Number(localStorage.getItem("pitch:collection-columns"));
-      if ([2, 3, 4].includes(saved)) resize(saved);
-    } catch {}
-  }, []);
   const owned = useMemo(() => new Map(dashboard.collection.map((card, i) => [card.id, i])), [dashboard.collection]);
-  const all = useMemo(() => catalog(dashboard), [dashboard.packs, dashboard.collection]);
+  const all = useMemo(() => catalog(dashboard), [dashboard]);
   const options = useMemo(() => new Map(keys.map(key => [
     key, [...new Set(all.map(card => card[key]).filter(Boolean))].sort(),
   ] as const)), [all]);
@@ -198,7 +195,7 @@ export default function CardBook({ open: openCard, totalCardCount }: {
               {list.map(card => owned.has(card.id) ? (
                 <button key={card.id} aria-label={`${card.name}・${card.rarity}・${card.quantity ?? 1}枚所持`}
                   onClick={() => openCard(card, visibleCollection)}>
-                  <img loading="lazy" decoding="async" src={card.previewUrl ?? card.imageUrl} alt={card.name}/>
+                  <ArchiveImage loading="lazy" decoding="async" src={card.previewUrl ?? card.imageUrl} alt={card.name}/>
                   {favorites.has(card.id) && <Star className="album-star" size={16} fill="currentColor"/>}
                   {(card.quantity ?? 1) > 1 && <b>×{card.quantity}</b>}
                   {newIds.has(card.id) ? <small>NEW</small> : null}
@@ -210,4 +207,17 @@ export default function CardBook({ open: openCard, totalCardCount }: {
       })}
     </section>
   );
+}
+
+const defaultColumns = () => 3;
+function readColumns() {
+  try {
+    const saved = Number(localStorage.getItem("pitch:collection-columns"));
+    if ([2, 3, 4].includes(saved)) return saved;
+  } catch {}
+  return defaultColumns();
+}
+function subscribeColumns(update: () => void) {
+  window.addEventListener("storage", update);
+  return () => window.removeEventListener("storage", update);
 }

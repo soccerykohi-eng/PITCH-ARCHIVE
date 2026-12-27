@@ -1,4 +1,5 @@
 "use client";
+import ArchiveImage from "./components/archive-image";
 
 import {
   useCallback,
@@ -163,7 +164,7 @@ function CardTile({
           ×{card.quantity}
         </b>
       ) : null}
-      <img
+      <ArchiveImage
         src={card.previewUrl ?? card.imageUrl}
         alt={`${card.name}のカード`}
         loading="lazy"
@@ -254,7 +255,7 @@ function PublicPack({
         <div className="pack-orbit" />
         {carouselCards.length ? (
           carouselCards.map(({ card,position }) => (
-            <img
+            <ArchiveImage
               key={`${position}-${card.id}`}
               className={`pack-carousel-card is-${position}`}
               src={card.imageUrl}
@@ -381,15 +382,22 @@ function DailyBonus({ onChanged,onNotice }: {
   const [daily, setDaily] = useState<LoginBonus | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const load = useCallback(async () => {
-    setFailed(false);
-    try {
-      const res = await fetch("/api/login-bonus", { cache: "no-store" });
-      if (!res.ok) throw Error();
-      setDaily(await res.json() as LoginBonus);
-    } catch { setFailed(true); }
-  }, []);
-  useEffect(() => { void load(); }, [load]);
+  const load = useCallback((signal?: AbortSignal) =>
+    fetch("/api/login-bonus", { cache: "no-store", signal })
+      .then(async res => {
+        if (!res.ok) throw Error();
+        const bonus = await res.json() as LoginBonus;
+        if (!signal?.aborted) {
+          setDaily(bonus);
+          setFailed(false);
+        }
+      })
+      .catch(() => { if (!signal?.aborted) setFailed(true); }), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
 
   async function claim() {
     if (!daily?.available || busy) return;
@@ -410,7 +418,7 @@ function DailyBonus({ onChanged,onNotice }: {
       setBusy(false);
     }
   }
-  if (failed) return <button className="menu-reload" onClick={() => void load()}>ログインボーナスを再読み込み</button>;
+  if (failed) return <button className="menu-reload" onClick={() => { setFailed(false); void load(); }}>ログインボーナスを再読み込み</button>;
   if (!daily) return <div className="menu-loading" role="status">ログインボーナスを確認中…</div>;
   return (
     <section className="daily-bonus-panel">
@@ -533,10 +541,10 @@ function AdminPack({
   const [editName, setEditName] = useState(pack.name);
   const [editDescription, setEditDescription] = useState(pack.description);
   const [publishAtInput, setPublishAtInput] = useState(
-    localDateTimeValue(Date.now() + 24 * 60 * 60 * 1000),
+    () => localDateTimeValue(Date.now() + 24 * 60 * 60 * 1000),
   );
   const [endAtInput, setEndAtInput] = useState(
-    localDateTimeValue(Date.now() + 8 * 24 * 60 * 60 * 1000),
+    () => localDateTimeValue(Date.now() + 8 * 24 * 60 * 60 * 1000),
   );
   const [catalogSearch, setCatalogSearch] = useState("");
   const imagePreview = useMemo(
@@ -935,7 +943,7 @@ function AdminPack({
                   />
                   {image ? (
                     <div className="upload-preview">
-                      <img
+                      <ArchiveImage
                         src={imagePreview}
                         alt="追加するカードのプレビュー"
                       />
@@ -1138,7 +1146,7 @@ function AdminPack({
                   key={card.id}
                   onClick={() => void changePackCard(card.id, "add")}
                 >
-                  <img
+                  <ArchiveImage
                     src={card.imageUrl}
                     alt=""
                     loading="lazy"
@@ -1428,7 +1436,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
     return (
       <main className="state-shell">
         <div className="pending-card">
-          <img src="/icon-192.png" alt="" />
+          <ArchiveImage src="/icon-192.png" alt="" />
           <p className="section-kicker">ACCOUNT SUSPENDED</p>
           <h1>アカウントは停止中です</h1>
           <p>利用状況については運営へ確認してください。</p>
@@ -1439,7 +1447,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
     return (
       <main className="state-shell">
         <div className="pending-card">
-          <img src="/icon-192.png" alt="" />
+          <ArchiveImage src="/icon-192.png" alt="" />
           <p className="section-kicker">SESSION UNAVAILABLE</p>
           <h1>現在利用できません</h1>
           <p>{dashboard.session.displayName}さんの利用状況については運営へ確認してください。</p>
@@ -1588,7 +1596,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
           <section className="menu-page"><h1 className="root-page-title">メニュー</h1>
             <div className="member-pass">
               <button type="button" className="menu-profile" aria-label="プロフィールを編集" onClick={() => router.push("/settings")}>
-                {dashboard.session.avatarUrl ? <img src={dashboard.session.avatarUrl} alt=""/> : <span>{dashboard.session.displayName.slice(0, 1)}</span>}
+                {dashboard.session.avatarUrl ? <ArchiveImage src={dashboard.session.avatarUrl} alt=""/> : <span>{dashboard.session.displayName.slice(0, 1)}</span>}
                 <div>
                   <small>{isAdmin ? "PA / ADMIN" : "PA / MEMBER"}</small>
                   <h2>{dashboard.session.displayName}</h2>
@@ -1714,7 +1722,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                         <div>
                           <input className="user-select-checkbox" type="checkbox" aria-label={`${user.displayName}を選択`} disabled={Boolean(user.googleLinked)} checked={selectedUserEmails.includes(user.email)} onChange={(event) => setSelectedUserEmails((current) => event.target.checked ? [...current,user.email].slice(0,50) : current.filter((email) => email !== user.email))} />
                           {user.avatarUrl ? (
-                            <img
+                            <ArchiveImage
                               className="admin-user-avatar"
                               src={user.avatarUrl}
                               alt=""
