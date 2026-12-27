@@ -33,20 +33,26 @@ export async function POST(request:Request,{ params }:{ params:Promise<{ id:stri
   const count=await db.prepare(`SELECT ${total} AS total`).bind(...countArgs).first<{ total:number }>();
   if (pack.storedLimit<0 && (count?.total ?? 0)>=-pack.storedLimit) return capped();
   const paid=(count?.total ?? 0)>0;
+  // Count current copies from every source, including trades and other packs.
+  const belowCopyLimit = `NOT EXISTS (
+    SELECT 1 FROM collection owned
+    WHERE owned.user_email=? AND owned.card_id=pc.card_id AND owned.quantity>=2
+  )`;
   const drawn=await db.prepare(`SELECT c.id FROM cards c
     JOIN pack_cards pc ON pc.card_id=c.id
     JOIN packs p ON p.id=pc.pack_id
     WHERE p.id=? AND p.status='published'
-    ORDER BY RANDOM() LIMIT 1`).bind(packId).first<{ id:string }>();
+      AND ${belowCopyLimit}
+    ORDER BY RANDOM() LIMIT 1`).bind(packId,member.email).first<{ id:string }>();
   if (!drawn) return unavailable();
   const now=Date.now();
   const openingId=crypto.randomUUID();
   // Recheck ownership inside the transaction in case another request just completed the pack.
   const eligible = `${missing} AND EXISTS (
     SELECT 1 FROM pack_cards pc JOIN packs p ON p.id=pc.pack_id
-    WHERE p.id=? AND p.status='published' AND pc.card_id=?
+    WHERE p.id=? AND p.status='published' AND pc.card_id=? AND ${belowCopyLimit}
   )`;
-  const args=[packId, member.email, packId, drawn.id];
+  const args=[packId, member.email, packId, drawn.id, member.email];
   // First claims already have a unique (user, pack) key. Recheck the cap in
   // the repeat INSERT itself so two devices cannot use the same final slot.
   const withinLimit = `EXISTS (SELECT 1 FROM packs WHERE id=? AND
