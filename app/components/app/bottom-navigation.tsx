@@ -26,7 +26,7 @@ export default function BottomNavigation() {
       return <Link key={item.href} href={item.href} prefetch scroll={false} onClick={()=>selectRoot(item.href)} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined}>
         <Icon aria-hidden="true" />
         <small>{item.label}</small>
-        {badge ? <span>{badge}</span> : null}
+        {badge ? <span aria-label={badge+"件"}>{badge > 99 ? "99+" : badge}</span> : null}
       </Link>;
     })}
   </nav>;

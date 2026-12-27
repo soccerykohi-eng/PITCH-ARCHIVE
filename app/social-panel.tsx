@@ -806,7 +806,7 @@ export default function SocialPanel({
         </div>
         {view === "friends" && <button className="pa-add" onClick={() => setView("requests")}>＋ 追加</button>}
       </section>
-      <nav className="social-subnav">
+      <nav className="social-subnav" aria-label="フレンドの表示切り替え">
         {(
           [
             { id: "friends", label: "フレンド", count: data.friends.length },
@@ -814,9 +814,9 @@ export default function SocialPanel({
             { id: "trades", label: "トレード", count: pending },
           ] as const
         ).map((x) => (
-          <button type="button" key={x.id} className={view === x.id ? "is-active" : ""} onClick={() => setView(x.id)}>
+          <button type="button" key={x.id} aria-pressed={view === x.id} className={view === x.id ? "is-active" : ""} onClick={() => setView(x.id)}>
             <span>{x.label}</span>
-            {(x.count > 0 || x.id === "friends") && <b className="pa-count" aria-label={x.id === "friends" ? x.count+"人" : "返事待ち"+x.count+"件"}>{x.count}</b>}
+            {(x.count > 0 || x.id === "friends") && <b className="pa-count" aria-label={x.id === "friends" ? x.count+"人" : "返事待ち"+x.count+"件"}>{x.count > 99 ? "99+" : x.count}</b>}
           </button>
         ))}
       </nav>
