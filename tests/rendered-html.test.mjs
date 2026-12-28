@@ -37,3 +37,22 @@ test("renders the signed-out PITCH ARCHIVE page with installable app metadata", 
   assert.match(html, /<link[^>]+rel="manifest"[^>]+href="\/site.webmanifest"/);
   assert.match(html, /Googleで続ける/);
 });
+
+test("signed-out deep links render login or LINE guidance without a streamed redirect", async () => {
+  const {default: worker} = await import("../dist/server/index.js");
+  for (const [path, agent, expected] of [
+    ["/collection", "Mobile Safari", /Googleで続ける/],
+    ["/home", "Mobile Safari", /Googleで続ける/],
+    ["/collection/lineup", "Line/15.1", /外部ブラウザで開く/],
+  ]) {
+    const response = await worker.fetch(
+      new Request("http://localhost"+path, {headers:{accept:"text/html","user-agent":agent}}),
+      {ASSETS:{fetch:async () => new Response(null,{status:404})}},
+      {waitUntil(){},passThroughOnException(){}},
+    );
+    const html = await response.text();
+    assert.equal(response.status,200);
+    assert.doesNotMatch(html,/NEXT_REDIRECT/);
+    assert.match(html,expected);
+  }
+});
