@@ -1289,9 +1289,6 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
     setActiveTab(routeTab);
     setSocialSubpageOpen(false);
   }
-  useEffect(() => {
-    if (activeTab === "menu") router.prefetch("/settings");
-  }, [router, activeTab]);
   const needsCatalog = activeTab === "admin" && (adminView === "cards" || adminView === "packs");
   const [catalogRevision, invalidateCatalog] = useState(0);
   const load = useCallback(async () => {

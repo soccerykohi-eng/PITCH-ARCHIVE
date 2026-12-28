@@ -27,7 +27,7 @@ export default function Home() {
   return (
     <main className="pa-home">
       <header>
-        <Link href="/settings?from=home">
+        <Link prefetch={false} href="/settings?from=home">
           {s.avatarUrl ? <ArchiveImage src={s.avatarUrl} alt="" /> : <UserRound />}
           <b>{s.displayName}</b>
         </Link>
@@ -67,7 +67,7 @@ export default function Home() {
               <br />
               アーカイブを作ろう
             </h1>
-            <Link className="pa-btn primary" href="/packs">
+            <Link prefetch={false} className="pa-btn primary" href="/packs">
               パックを見る ↗
             </Link>
           </div>
@@ -76,7 +76,7 @@ export default function Home() {
         <p>カード詳細の ★ でホームに最大3枚を表示</p>
       </section>
       {editing && <FanEditor cards={favorites} close={() => edit(false)} />}
-      <Link className="pa-panel" href="/collection">
+      <Link prefetch={false} className="pa-panel" href="/collection">
         <div className="pa-line">
           <b>コレクション達成率</b>
           <span>
@@ -91,10 +91,10 @@ export default function Home() {
         />
       </Link>
       <div className="pa-line">
-        <Link className="pa-panel" href="/friends/requests">
+        <Link prefetch={false} className="pa-panel" href="/friends/requests">
           フレンド申請 <b>{d.requests ?? 0}</b>
         </Link>
-        <Link className="pa-panel" href="/friends/trades">
+        <Link prefetch={false} className="pa-panel" href="/friends/trades">
           受信トレード <b>{d.trades ?? 0}</b>
         </Link>
       </div>

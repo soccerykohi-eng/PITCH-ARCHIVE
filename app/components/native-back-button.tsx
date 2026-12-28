@@ -16,6 +16,6 @@ export default function NativeBackButton({ label="戻る",href,onClick,className
   const content=<><ChevronLeft aria-hidden="true"/><span>{label}</span></>;
   const classes=`native-back-button ${className}`.trim();
   return href
-    ? <Link className={classes} href={href} aria-label={ariaLabel}>{content}</Link>
+    ? <Link prefetch={false} className={classes} href={href} aria-label={ariaLabel}>{content}</Link>
     : <button type="button" className={classes} onClick={onClick} aria-label={ariaLabel} disabled={disabled}>{content}</button>;
 }

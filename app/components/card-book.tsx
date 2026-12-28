@@ -90,7 +90,7 @@ export default function CardBook({ open: openCard, totalCardCount }: {
         <h1>コレクション</h1>
         <span>{dashboard.collection.length}種類 · {totalCardCount}枚</span>
       </header>
-      <Link href="/collection/lineup" className="xi-link"><Network size={20}/>ベストイレブン<ChevronRight size={18}/></Link>
+      <Link prefetch={false} href="/collection/lineup" className="xi-link"><Network size={20}/>ベストイレブン<ChevronRight size={18}/></Link>
       <details className="album-stats">
         <summary><Trophy size={17} aria-hidden="true"/> 収集記録
           <b>{complete} / {totals.size} シリーズ完成</b>
@@ -175,7 +175,7 @@ export default function CardBook({ open: openCard, totalCardCount }: {
       </dialog>
       {!visible.length && <div className="album-empty">
         {!book && !source.length ? <>
-          <strong>最初のカードを集めよう</strong><Link href="/packs">パックを見る</Link>
+          <strong>最初のカードを集めよう</strong><Link prefetch={false} href="/packs">パックを見る</Link>
         </> : <>
           <strong>条件に合うカードがありません</strong><button onClick={reset}>絞り込みをリセット</button>
         </>}
