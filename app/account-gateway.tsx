@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LINE_SHARE_URL } from "./line-browser";
 
 const messages:Record<string,string>={
   cancelled:"Googleログインをキャンセルしました",
   invalid:"認証情報を確認できませんでした",
-  failed:"Googleログインに失敗しました",
+  failed:"Googleログインに失敗しました。「Googleで続ける」からやり直してください。",
+  unavailable:"ログイン処理を完了できませんでした。少し待ってから「Googleで続ける」を押してください。",
   "link-conflict":"このGoogleアカウントは別のPITCH ARCHIVEアカウントに連携されています",
   expired:"認証の有効時間が切れました。Googleで続けるからやり直してください。",
   registered:"登録済みのGoogleアカウントでログインしてください。",
@@ -34,7 +35,7 @@ export default function AccountGateway({ google,inLine=false }:{ google:string;i
       // If the browser lost the session cookie, show login recovery instead of
       // another create button. The same Google identity keeps its existing data.
       setDismissed(true);
-      window.location.replace("/?google=registered");
+      window.location.replace("/home");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "アカウントを作成できませんでした");
       submitting.current=false;
@@ -59,5 +60,14 @@ export default function AccountGateway({ google,inLine=false }:{ google:string;i
       <small>Googleアカウントで<br />ログイン・アカウント復元できます</small>
     </>}
     {message && !inLine ? <p role="status">{message}</p> : null}
+  </section></main>;
+}
+
+// Keep a usable link even if client-side navigation fails to start.
+export function OpenHome() {
+  useEffect(() => { window.location.replace("/home"); }, []);
+  return <main className="account-gateway"><section>
+    <p role="status">ホームを開いています…</p>
+    <Link className="google-login-button" href="/home" prefetch={false}>ホームを開く</Link>
   </section></main>;
 }

@@ -9,6 +9,19 @@ const ADMIN_EMAIL="admin@pitcharchive.local";
 function redirect(request:Request,path:string,cookiesToSet:string[] = []) { const headers=new Headers({ location:new URL(path,request.url).toString(),"cache-control":"no-store" });for (const cookie of cookiesToSet) headers.append("set-cookie",cookie);return new Response(null,{ status:303,headers }); }
 
 export async function GET(request:Request) {
+  try {
+    return await completeLogin(request);
+  } catch {
+    // Never include OAuth codes, cookies or provider responses in errors.
+    const secure = isSecureRequest(request);
+    return redirect(request,"/?google=unavailable",[
+      sessionCookie(GOOGLE_OAUTH_COOKIE,"",0,secure),
+      sessionCookie(GOOGLE_PENDING_COOKIE,"",0,secure),
+    ]);
+  }
+}
+
+async function completeLogin(request: Request) {
   const url=new URL(request.url);const secure=isSecureRequest(request);
   const clear=sessionCookie(GOOGLE_OAUTH_COOKIE,"",0,secure);
   if (url.searchParams.get("error")) return redirect(request,"/?google=cancelled",[clear]);
@@ -31,7 +44,7 @@ export async function GET(request:Request) {
       db.prepare("INSERT INTO google_identities (google_sub,user_email,google_email,google_name,created_at,last_login_at) VALUES (?,?,?,?,?,?)").bind(google.sub,identity.email,google.email,google.name,now,now),
       auditStatement(db,identity.email,"user.google_link","user",identity.email,"Googleアカウントを連携"),
     ]);
-    return redirect(request,"/?google=linked",[clear]);
+    return redirect(request,"/home",[clear]);
   }
   const adminIdentity=await db.prepare("SELECT admin_email AS adminEmail FROM admin_google_identities WHERE google_sub=?").bind(google.sub).first<{ adminEmail:string }>();
   if (adminIdentity?.adminEmail === ADMIN_EMAIL) {
@@ -53,7 +66,7 @@ export async function GET(request:Request) {
     if (!guestId) return redirect(request,"/?google=failed",[clear]);
     await db.prepare("UPDATE google_identities SET google_email=?,google_name=?,last_login_at=? WHERE google_sub=?").bind(google.email,google.name,now,google.sub).run();
     const session=await createGuestSessionToken(guestId,getSessionSecret());
-    return redirect(request,"/?google=registered",[clear,clearPending,sessionCookie(ADMIN_SESSION_COOKIE,"",0,secure),sessionCookie(GUEST_SESSION_COOKIE,session,GUEST_SESSION_MAX_AGE,secure)]);
+    return redirect(request,"/home",[clear,clearPending,sessionCookie(ADMIN_SESSION_COOKIE,"",0,secure),sessionCookie(GUEST_SESSION_COOKIE,session,GUEST_SESSION_MAX_AGE,secure)]);
   }
   const pending=await createSignedFlowToken({ purpose:"google-pending",googleSub:google.sub,googleEmail:google.email,googleName:google.name },getSessionSecret());
   return redirect(request,"/?google=new",[clear,sessionCookie(GOOGLE_PENDING_COOKIE,pending,GOOGLE_FLOW_MAX_AGE,secure)]);

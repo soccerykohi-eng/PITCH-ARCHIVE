@@ -37,7 +37,7 @@ function fixture() {
   const db={
     prepare(query) {
       const statement=sql.prepare(query);
-      return {bind:(...args)=>({ all:()=>({results:statement.all(...args)}),first:()=>statement.get(...args) })};
+      return {bind:(...args)=>({ all:()=>({results:statement.all(...args)}),first:()=>statement.get(...args),run:()=>statement.run(...args) })};
     },
     batch(statements) {
       batches.push(statements.length);
@@ -195,6 +195,38 @@ test("a shared registration URL needs a valid pending cookie, and LINE shows the
     assert.equal((await render()).props.google,"registered");
     ua="Mozilla/5.0 Line/15.20.0";
     assert.equal((await render()).props.inLine,true);
+    assert.equal(f.users().length,1);
+  } finally {f.sql.close();}
+});
+
+test("Google callback sends returning players straight home and recovers from provider outages",async()=>{
+  const f=fixture();
+  try {
+    const email=session.guestPrincipal(guestId);
+    f.insertUser(email);
+    f.sql.prepare("INSERT INTO google_identities VALUES ('sub',?,NULL,NULL,1,1)").run(email);
+    const google=load("google-auth.ts",{"./server-auth":f.auth,"./session":session});
+    let offline=false;
+    const callback=load("api/auth/google/callback/route.ts",{
+      "next/headers":{cookies:f.cookies},"@/app/audit":{},"@/app/server-auth":f.auth,
+      "@/app/google-auth":{...google,fetchGoogleIdentity:async()=>{
+        if (offline) throw new Error("timeout");
+        return {sub:"sub",name:"Player",email:"test@example.invalid"};
+      }},
+      "@/app/session":session,"@/db":f.dbModule,
+    });
+    f.setCookies({[session.GOOGLE_OAUTH_COOKIE]:await session.createSignedFlowToken({
+      purpose:"google-oauth",state:"state",mode:"login",codeVerifier:"test",
+    },secret)});
+    const run=()=>callback.GET(new Request("https://example.invalid/api/auth/google/callback?state=state&code=test"));
+    const ok=await run();
+    assert.equal(ok.status,303);
+    assert.equal(ok.headers.get("location"),"https://example.invalid/home");
+    assert.ok(ok.headers.getSetCookie().some(c=>c.startsWith(session.GUEST_SESSION_COOKIE+"=")));
+    offline=true;
+    const failed=await run();
+    assert.equal(failed.headers.get("location"),"https://example.invalid/?google=unavailable");
+    assert.ok(failed.headers.getSetCookie().every(c=>c.includes("Max-Age=0")));
     assert.equal(f.users().length,1);
   } finally {f.sql.close();}
 });
