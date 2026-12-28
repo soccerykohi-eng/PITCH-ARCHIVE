@@ -26,11 +26,12 @@ export async function beginGoogleOAuth(request:Request,flow:Omit<SignedFlow,"pur
 
 export async function fetchGoogleIdentity(request:Request,code:string,codeVerifier:string,admin=false) {
   const client=getGoogleClient();
-  const tokenResponse=await fetch(GOOGLE_TOKEN_ENDPOINT,{ method:"POST",headers:{ "content-type":"application/x-www-form-urlencoded" },body:new URLSearchParams({ code,client_id:client.clientId,client_secret:client.clientSecret,redirect_uri:callbackUrl(request,admin),grant_type:"authorization_code",code_verifier:codeVerifier }) });
+  const signal = AbortSignal.timeout(15000);
+  const tokenResponse=await fetch(GOOGLE_TOKEN_ENDPOINT,{ signal, method:"POST",headers:{ "content-type":"application/x-www-form-urlencoded" },body:new URLSearchParams({ code,client_id:client.clientId,client_secret:client.clientSecret,redirect_uri:callbackUrl(request,admin),grant_type:"authorization_code",code_verifier:codeVerifier }) });
   if (!tokenResponse.ok) return null;
   const token=await tokenResponse.json() as { access_token?:string };
   if (!token.access_token) return null;
-  const userResponse=await fetch(GOOGLE_USERINFO_ENDPOINT,{ headers:{ authorization:`Bearer ${token.access_token}` } });
+  const userResponse=await fetch(GOOGLE_USERINFO_ENDPOINT,{ signal, headers:{ authorization:`Bearer ${token.access_token}` } });
   if (!userResponse.ok) return null;
   const user=await userResponse.json() as { sub?:string;email?:string;name?:string };
   return user.sub ? { sub:user.sub,email:user.email ?? "",name:user.name ?? "" } : null;
