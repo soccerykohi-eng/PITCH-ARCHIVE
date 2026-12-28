@@ -78,6 +78,16 @@ export async function GET(request:Request) {
   const usersResult: {results:UserRow[]} = relatedEmails.length
     ? await db.prepare(`SELECT email,display_name AS displayName,avatar_key AS avatarKey,last_seen_at AS lastActiveAt FROM users WHERE status='approved' AND email IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(relatedEmails)).all<UserRow>()
     : { results:[] as UserRow[] };
+  // Only a hint for brief, in-memory reuse of the card lists. Always check
+  // access, relationships, account and trade state before skipping card reads.
+  const snapshot = JSON.stringify([member.email, ownFriendId, friendshipsResult.results,
+    tradesResult.results, usersResult.results.map(u => [u.email,u.displayName,u.avatarKey])]);
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(snapshot));
+  const version = btoa(String.fromCharCode(...new Uint8Array(hash)));
+  const headers = {"Cache-Control":"private, no-store", "X-Social-Version":version};
+  if (request.headers.get("X-Social-Version") === version) {
+    return new Response(null, {status:204, headers});
+  }
   const names=new Map(usersResult.results.map((user) => [user.email,user.displayName]));
   const avatars=new Map(usersResult.results.map((user) => [user.email,user.avatarKey ? `/api/avatar/${encodeURIComponent(user.avatarKey)}` : null]));
   const relationships=new Map<string,{ status:"pending"|"accepted";direction:"incoming"|"outgoing"|"friend" }>();
@@ -118,7 +128,7 @@ export async function GET(request:Request) {
     const requestedCard=tradeCards.get(trade.requestedCardId) ?? null;
     return { ...trade,direction:incoming ? "incoming" : "outgoing",otherEmail,otherName:names.get(otherEmail) ?? "参加者",otherAvatarUrl:avatars.get(otherEmail) ?? null,offeredCard,requestedCard };
   });
-  return Response.json({ ownFriendId,people,friends,trades }, {headers:{"Cache-Control":"private, no-store"}});
+  return Response.json({ ownFriendId,people,friends,trades }, {headers});
 }
 
 export async function POST(request:Request) {

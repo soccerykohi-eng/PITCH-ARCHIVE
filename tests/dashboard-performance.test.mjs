@@ -51,7 +51,7 @@ test("pack query count stays constant, ordering and draft visibility are preserv
   const admin=await getPacksForUser("u",true);
   assert.equal(admin.length,104);
   assert.equal(admin.find(p=>p.id==="hidden").cards[0].id,"private");
-  assert.deepEqual(batches,[3,2,3,2]);
+  assert.deepEqual(batches,[3,2,2,2]);
   sql.close();
 });
 
@@ -134,5 +134,27 @@ test("admin counts both sides of friendships and trades without scanning them pe
   assert.deepEqual(Object.fromEntries(rows.map(r=>[r.email,[r.friendCount,r.tradeCount]])),
     {a:[1,2],b:[2,3],c:[1,1],d:[0,0]});
   assert.doesNotMatch(query,/FROM (friendships|trades) WHERE [^\n]*u\.email/);
+  sql.close();
+});
+
+test("only legacy recovery is cached, current releases still expire on the next request",async()=>{
+  const {sql,getPacksForUser,batches}=fixture();
+  sql.exec("INSERT INTO audit_logs VALUES ('pack','hidden','pack.publish')");
+  const first=await getPacksForUser("u",true);
+  assert.equal(first.find(p=>p.id==="hidden").status,"archived");
+  sql.exec("UPDATE packs SET end_at=1 WHERE id='current'");
+  const second=await getPacksForUser("v",true);
+  assert.equal(second.find(p=>p.id==="current").status,"archived");
+  assert.deepEqual(batches,[3,2,2,2]);
+  sql.close();
+});
+
+test("admin card aggregates count owners once, preserve empty cards and do not multiply pack counts",()=>{
+  const {sql}=fixture();
+  const query=read("api/admin/cards/route.ts").match(/SELECT id,name,[\s\S]*?ORDER BY created_at DESC/)[0];
+  sql.exec("INSERT INTO collection VALUES ('w','b',4,1,NULL)");
+  const rows=sql.prepare(query).all();
+  assert.deepEqual(Object.fromEntries(rows.map(r=>[r.id,[r.ownerCount,r.packCount]])),
+    {a:[1,1],b:[2,2],private:[0,1]});
   sql.close();
 });

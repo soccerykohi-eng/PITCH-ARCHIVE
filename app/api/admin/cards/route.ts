@@ -11,9 +11,11 @@ export async function GET() {
   const { member,response }=await requireAdmin();
   if (!member || response) return response;
   const rows=await getRawDb().prepare(`SELECT id,name,position,country,team,rarity,series,image_key AS imageKey,
-    (SELECT COUNT(*) FROM pack_cards pc WHERE pc.card_id=cards.id) AS packCount,
-    (SELECT COUNT(*) FROM collection col WHERE col.card_id=cards.id) AS ownerCount
-    FROM cards ORDER BY created_at DESC`).all<CardRow>();
+    COALESCE(pc.total,0) AS packCount, COALESCE(col.total,0) AS ownerCount
+    FROM cards
+    LEFT JOIN (SELECT card_id,COUNT(*) AS total FROM pack_cards GROUP BY card_id) pc ON pc.card_id=cards.id
+    LEFT JOIN (SELECT card_id,COUNT(*) AS total FROM collection GROUP BY card_id) col ON col.card_id=cards.id
+    ORDER BY created_at DESC`).all<CardRow>();
   return Response.json({ cards:rows.results.map((card) => ({ ...card,imageUrl:imageUrl(card) })) });
 }
 

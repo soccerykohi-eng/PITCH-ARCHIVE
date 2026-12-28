@@ -49,12 +49,15 @@ export function FavoritesProvider({ account, initialIds, enabled, children }: {
   const [saveError, setSaveError] = useState("");
   const writing = useRef(false);
   const generation = useRef(0);
+  const reading = useRef(false);
+  const lastRead = useRef(0);
   const legacyKey = "pitch:favorites:" + account;
 
   const refresh = useCallback(async (first = false) => {
-    if (!enabled || writing.current || document.hidden) return;
+    if (!enabled || writing.current || reading.current || document.hidden || !navigator.onLine) return;
     const legacy = readLegacy(legacyKey);
     if (!legacy.length && first) return;
+    if (!legacy.length && Date.now() - lastRead.current < 5_000) return;
     const request = ++generation.current;
     if (legacy.length) {
       writing.current = true;
@@ -74,12 +77,15 @@ export function FavoritesProvider({ account, initialIds, enabled, children }: {
       }
       return;
     }
+    reading.current = true;
     try {
       const next = await sync(account);
       if (generation.current === request) {
+        lastRead.current = Date.now();
         setIds(old => old.length === next.length && old.every((id, i) => next[i] === id) ? old : next);
       }
     } catch { /* Keep the last confirmed list while offline. */ }
+    finally { reading.current = false; }
   }, [account, enabled, legacyKey]);
 
   useEffect(() => {
@@ -89,7 +95,7 @@ export function FavoritesProvider({ account, initialIds, enabled, children }: {
     window.addEventListener("focus", check);
     window.addEventListener("online", check);
     document.addEventListener("visibilitychange", check);
-    const interval = window.setInterval(check, 30000);
+    const interval = window.setInterval(check, 120_000);
     return () => {
       window.removeEventListener("focus", check);
       window.removeEventListener("online", check);

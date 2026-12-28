@@ -177,3 +177,29 @@ test("failure during delivery rolls back all cards, status and receipt", async (
   assert.deepEqual(f.state(), before);
   assert.equal(f.s.prepare("SELECT COUNT(*) n FROM audit_logs WHERE action='trade.accept'").get().n, 0);
 });
+
+test("background social reads skip card queries only for the same user and unchanged relationships and trades", async t => {
+  const {api,s,db}=fixture(t);
+  const prepare=db.prepare.bind(db);
+  let cardQueries=0;
+  db.prepare=query=>{
+    if (/FROM cards|card_showcase/.test(query)) cardQueries++;
+    return prepare(query);
+  };
+  const read=(email,version)=>api(email).GET(new Request("https://local.invalid",{
+    headers:version ? {"X-Social-Version":version} : {},
+  }));
+  const initial=await read("a");
+  const version=initial.headers.get("X-Social-Version");
+  assert.ok(version);
+  assert.ok(cardQueries>0);
+  cardQueries=0;
+  assert.equal((await read("a",version)).status,204);
+  assert.equal(cardQueries,0);
+  assert.equal((await read("b",version)).status,200);
+  s.exec("UPDATE trades SET status='declined' WHERE id='t'");
+  const updated=await read("a",version);
+  assert.equal(updated.status,200);
+  s.exec("DELETE FROM friendships WHERE user_b_email='d'");
+  assert.equal((await read("a",updated.headers.get("X-Social-Version"))).status,200);
+});

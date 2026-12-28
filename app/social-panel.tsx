@@ -664,19 +664,31 @@ export default function SocialPanel({
   const current = useRef<AbortController | null>(null);
   const sending = useRef(false);
   const [failed, setFailed] = useState(false);
+  const snapshot = useRef({version:"", fetched:0});
   const apply = useEffectEvent((result: SocialData) => {
     if (!data || JSON.stringify(data.trades) !== JSON.stringify(result.trades)) onCollectionChanged();
   });
-  const load = useCallback(async () => {
+  const load = useCallback(async (background = false) => {
     current.current?.abort();
     const controller = new AbortController();
     current.current = controller;
     try {
-      const response = await fetch("/api/social", { cache: "no-store", signal: controller.signal });
+      const headers = new Headers();
+      const age = Date.now() - snapshot.current.fetched;
+      if (background && snapshot.current.version && age >= 0 && age < 120_000) {
+        headers.set("X-Social-Version", snapshot.current.version);
+      }
+      const response = await fetch("/api/social", { cache: "no-store", signal: controller.signal, headers });
+      if (controller.signal.aborted) return;
+      if (response.status === 204) {
+        setFailed(false);
+        return;
+      }
       const result = await response.json();
       if (controller.signal.aborted) return;
       if (!response.ok) throw new Error();
       setFailed(false);
+      snapshot.current = {version:response.headers.get("X-Social-Version") ?? "", fetched:Date.now()};
       setData(result);
       setFriend((old) => (old ? (result.friends.find((f: Friend) => f.email === old.email) ?? null) : null));
       setTradeFriend((old) => (old ? (result.friends.find((f: Friend) => f.email === old.email) ?? null) : null));
@@ -694,25 +706,34 @@ export default function SocialPanel({
       if (current.current === controller) current.current = null;
     }
   }, [onNotice]);
+  const needsLiveCards = Boolean(friend || tradeFriend || choosingFriend || accept);
   useEffect(() => {
-    const check = async () => {
+    const check = async (background = false) => {
       if (document.hidden || sending.current || current.current) return;
-      const result = await load();
+      if (navigator.onLine === false) {
+        if (!snapshot.current.fetched) setFailed(true);
+        return;
+      }
+      const age = Date.now() - snapshot.current.fetched;
+      if (age >= 0 && age < 5_000) return;
+      const result = await load(background && !needsLiveCards);
       if (result) apply(result);
     };
-    const start = window.setTimeout(check, 0);
-    const timer = window.setInterval(check, 20000);
-    window.addEventListener("focus", check);
-    document.addEventListener("visibilitychange", check);
+    const resume = () => void check();
+    const start = window.setTimeout(resume, 0);
+    const timer = window.setInterval(() => void check(true), 20_000);
+    window.addEventListener("focus", resume);
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", resume);
     return () => {
       clearTimeout(start);
       clearInterval(timer);
-      window.removeEventListener("focus", check);
-      document.removeEventListener("visibilitychange", check);
-      current.current?.abort();
-      current.current = null;
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", resume);
     };
-  }, [load, view]);
+  }, [load, view, needsLiveCards]);
+  useEffect(() => () => { current.current?.abort(); current.current = null; }, []);
   const subpage = Boolean(friend || tradeFriend || choosingFriend);
   useEffect(() => onSubpageChange?.(subpage), [subpage, onSubpageChange]);
   async function act(payload: Record<string, unknown>, message: string) {

@@ -1290,6 +1290,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
     setSocialSubpageOpen(false);
   }
   const needsCatalog = activeTab === "admin" && (adminView === "cards" || adminView === "packs");
+  const catalogCache = useRef<{account:string; revision:number; time:number} | null>(null);
   const [catalogRevision, invalidateCatalog] = useState(0);
   const load = useCallback(async () => {
     await refreshDashboard();
@@ -1297,6 +1298,9 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
   }, [refreshDashboard, needsCatalog]);
   useEffect(() => {
     if (dashboard.session.role !== "admin" || !needsCatalog) return;
+    const cached = catalogCache.current;
+    if (cached?.account === dashboard.session.email && cached.revision === catalogRevision
+        && performance.now() - cached.time < 30_000) return;
     const controller = new AbortController();
     void fetch("/api/admin/cards", {
       cache: "no-store",
@@ -1304,7 +1308,10 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
     })
       .then(async (response) => {
         const result = await response.json();
-        if (response.ok) setCardCatalog(result.cards ?? []);
+        if (response.ok && !controller.signal.aborted && Array.isArray(result.cards)) {
+          catalogCache.current = {account:dashboard.session.email, revision:catalogRevision, time:performance.now()};
+          setCardCatalog(result.cards);
+        }
       })
       .catch((error) => {
         if (error instanceof Error && error.name !== "AbortError") {
@@ -1312,7 +1319,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
         }
       });
     return () => controller.abort();
-  }, [needsCatalog, catalogRevision, dashboard.session.role]);
+  }, [needsCatalog, catalogRevision, dashboard.session.role, dashboard.session.email]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 3000);
