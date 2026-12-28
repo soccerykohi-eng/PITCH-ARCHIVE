@@ -59,13 +59,14 @@ test("signed-out deep links render login or LINE guidance without a streamed red
 
 test("login recovery shows only known diagnostic codes", async () => {
   const {default: worker} = await import("../dist/server/index.js");
-  for (const reason of ["L08", "unknown"]) {
+  for (const reason of ["L07", "L08", "unknown"]) {
     const response = await worker.fetch(
       new Request("http://localhost/?google=unavailable&reason="+reason, {headers:{accept:"text/html"}}),
       {ASSETS:{fetch:async () => new Response(null,{status:404})}},
       {waitUntil(){},passThroughOnException(){}},
     );
     const html = await response.text();
-    assert.equal(html.includes("エラー "),reason==="L08");
+    assert.equal(html.includes("エラー "),reason!=="unknown");
+    if (reason==="L07") assert.match(html,/日次上限の場合は日本時間の午前9時/);
   }
 });

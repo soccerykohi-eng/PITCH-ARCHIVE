@@ -23,7 +23,7 @@ export default function BottomNavigation() {
       const Icon = item.icon;
       const badge = item.href === "/friends" ? (dashboard.requests ?? 0) + (dashboard.trades ?? 0) : item.href === "/home" ? dashboard.gifts?.filter(g => !g.claimed).length : 0;
       const active=activeRoot===item.href;
-      return <Link key={item.href} href={item.href} prefetch scroll={false} onClick={()=>selectRoot(item.href)} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined}>
+      return <Link prefetch={false} key={item.href} href={item.href} scroll={false} onClick={()=>selectRoot(item.href)} className={active ? "is-active" : ""} aria-current={active ? "page" : undefined}>
         <Icon aria-hidden="true" />
         <small>{item.label}</small>
         {badge ? <span aria-label={badge+"件"}>{badge > 99 ? "99+" : badge}</span> : null}

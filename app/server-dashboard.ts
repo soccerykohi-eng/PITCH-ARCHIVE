@@ -20,9 +20,22 @@ export async function getDashboardData(member: AppMember): Promise<Dashboard> {
       CASE WHEN gi.user_email IS NULL THEN 0 ELSE 1 END AS googleLinked,
       COALESCE((SELECT SUM(c.quantity) FROM collection c WHERE c.user_email=u.email),0) AS cardCount,
       ((SELECT COUNT(*) FROM pack_openings po WHERE po.user_email=u.email)+(SELECT COUNT(*) FROM pack_claims pc WHERE pc.user_email=u.email)) AS packOpeningCount,
-      (SELECT COUNT(*) FROM friendships f WHERE f.user_a_email=u.email OR f.user_b_email=u.email) AS friendCount,
-      (SELECT COUNT(*) FROM trades t WHERE t.proposer_email=u.email OR t.recipient_email=u.email) AS tradeCount
-      FROM users u LEFT JOIN google_identities gi ON gi.user_email=u.email ORDER BY u.created_at DESC`).all<DashboardUserRow>();
+      COALESCE(f.total,0) AS friendCount, COALESCE(t.total,0) AS tradeCount
+      FROM users u LEFT JOIN google_identities gi ON gi.user_email=u.email
+      LEFT JOIN (
+        SELECT email,COUNT(*) AS total FROM (
+          SELECT user_a_email AS email FROM friendships
+          UNION ALL
+          SELECT user_b_email FROM friendships WHERE user_b_email<>user_a_email
+        ) GROUP BY email
+      ) f ON f.email=u.email
+      LEFT JOIN (
+        SELECT email,COUNT(*) AS total FROM (
+          SELECT proposer_email AS email FROM trades
+          UNION ALL
+          SELECT recipient_email FROM trades WHERE recipient_email<>proposer_email
+        ) GROUP BY email
+      ) t ON t.email=u.email ORDER BY u.created_at DESC`).all<DashboardUserRow>();
     users=result.results.map(({ avatarKey,...user }:DashboardUserRow) => ({ ...user,avatarUrl:avatarKey ? `/api/avatar/${encodeURIComponent(avatarKey)}` : null }));
   }
   const [social,gifts,stars]=await db.batch<Record<string, unknown>>([

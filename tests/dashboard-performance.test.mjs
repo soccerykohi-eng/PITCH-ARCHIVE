@@ -114,3 +114,25 @@ test("dashboard reads never clean up traded cards or query retired announcements
     assert.equal(result.trades, 0);
   }
 });
+
+test("admin counts both sides of friendships and trades without scanning them per user", () => {
+  const sql = new DatabaseSync(":memory:");
+  sql.exec(`
+    CREATE TABLE users(email TEXT PRIMARY KEY,display_name,avatar_key,role,status,points,last_seen_at,created_at);
+    CREATE TABLE google_identities(user_email TEXT UNIQUE);
+    CREATE TABLE collection(user_email,quantity);
+    CREATE TABLE pack_openings(user_email);
+    CREATE TABLE pack_claims(user_email);
+    CREATE TABLE friendships(user_a_email,user_b_email);
+    CREATE TABLE trades(proposer_email,recipient_email);
+    INSERT INTO users(email) VALUES ('a'),('b'),('c'),('d');
+    INSERT INTO friendships VALUES ('a','b'),('b','c');
+    INSERT INTO trades VALUES ('a','b'),('b','a'),('c','b');
+  `);
+  const query = read("server-dashboard.ts").match(/SELECT u\.email,[\s\S]*?ORDER BY u\.created_at DESC/)[0];
+  const rows = sql.prepare(query).all();
+  assert.deepEqual(Object.fromEntries(rows.map(r=>[r.email,[r.friendCount,r.tradeCount]])),
+    {a:[1,2],b:[2,3],c:[1,1],d:[0,0]});
+  assert.doesNotMatch(query,/FROM (friendships|trades) WHERE [^\n]*u\.email/);
+  sql.close();
+});

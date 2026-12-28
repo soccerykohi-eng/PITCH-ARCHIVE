@@ -18,7 +18,9 @@ export default function AccountGateway({ google,inLine=false,diagnostic }:{ goog
   const [dismissed,setDismissed]=useState(false);
   const showCreate=google === "new" && !dismissed;
   const [busy,setBusy]=useState(false);
-  const [message,setMessage]=useState(messages[google] ?? "");
+  const [message,setMessage]=useState(diagnostic === "L07"
+    ? "データベースの利用上限に達しています。日次上限の場合は日本時間の午前9時以降にお試しください。"
+    : messages[google] ?? "");
   const submitting=useRef(false);
 
   async function createAccount() {

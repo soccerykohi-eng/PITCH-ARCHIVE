@@ -46,11 +46,11 @@ export function MenuShortcuts() {
   const { dashboard } = useAppData();
   return (
     <nav className="menu-shortcuts" aria-label="ショートカット">
-      <Link href="/friends/requests">
+      <Link prefetch={false} href="/friends/requests">
         <UserRoundPlus aria-hidden="true"/>フレンド申請
         {!!dashboard.requests && <b>{dashboard.requests}</b>}
       </Link>
-      <Link href="/friends/trades">
+      <Link prefetch={false} href="/friends/trades">
         <ArrowLeftRight aria-hidden="true"/>トレード
         {!!dashboard.trades && <b>{dashboard.trades}</b>}
       </Link>
