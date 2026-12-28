@@ -225,8 +225,30 @@ test("Google callback sends returning players straight home and recovers from pr
     assert.ok(ok.headers.getSetCookie().some(c=>c.startsWith(session.GUEST_SESSION_COOKIE+"=")));
     offline=true;
     const failed=await run();
-    assert.equal(failed.headers.get("location"),"https://example.invalid/?google=unavailable");
+    assert.equal(failed.headers.get("location"),"https://example.invalid/?google=unavailable&reason=L02");
     assert.ok(failed.headers.getSetCookie().every(c=>c.includes("Max-Age=0")));
     assert.equal(f.users().length,1);
   } finally {f.sql.close();}
+});
+
+test("only transient Google profile reads retry, never the code exchange",async t=>{
+  const google=load("google-auth.ts",{
+    "./server-auth":{getGoogleClient:()=>({clientId:"test",clientSecret:"test"})},
+    "./session":session,
+  });
+  const request=new Request("https://example.invalid/api/auth/google/callback");
+  const calls=[];
+  let status=503;
+  t.mock.method(globalThis,"fetch",async url=>{
+    calls.push(url);
+    if (url===google.GOOGLE_TOKEN_ENDPOINT) return Response.json({access_token:"test"});
+    if (calls.length===2) return new Response(null,{status});
+    return Response.json({sub:"test"});
+  });
+  assert.equal((await google.fetchGoogleIdentity(request,"test","test")).sub,"test");
+  assert.deepEqual(calls,[google.GOOGLE_TOKEN_ENDPOINT,google.GOOGLE_USERINFO_ENDPOINT,google.GOOGLE_USERINFO_ENDPOINT]);
+  calls.length=0;
+  status=401;
+  assert.equal(await google.fetchGoogleIdentity(request,"test","test"),null);
+  assert.equal(calls.length,2);
 });

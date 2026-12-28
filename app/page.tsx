@@ -7,8 +7,8 @@ import { GOOGLE_PENDING_COOKIE, verifySignedFlowToken } from "./session";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home({ searchParams }:{ searchParams:Promise<{ google?:string }> }) {
-  const google=(await searchParams).google ?? "";
+export default async function Home({ searchParams }:{ searchParams:Promise<{ google?:string; reason?:string }> }) {
+  const {google="", reason=""} = await searchParams;
   const inLine=isLineBrowser((await headers()).get("user-agent"));
   if (inLine && google === "browser") return <AccountGateway google="" inLine />;
   const member=await getMember();
@@ -22,5 +22,6 @@ export default async function Home({ searchParams }:{ searchParams:Promise<{ goo
       .bind(pending.googleSub,pending.googleSub).first();
     return <AccountGateway google={registered ? "registered" : "new"} />;
   }
-  return <AccountGateway google={google} inLine={inLine} />;
+  const diagnostic = google === "unavailable" && typeof reason === "string" && /^L0[1-9]$/.test(reason) ? reason : "";
+  return <AccountGateway google={google} inLine={inLine} diagnostic={diagnostic} />;
 }
