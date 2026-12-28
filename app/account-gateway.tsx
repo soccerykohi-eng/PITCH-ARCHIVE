@@ -73,3 +73,16 @@ export function OpenHome() {
     <Link className="google-login-button" href="/home" prefetch={false}>ホームを開く</Link>
   </section></main>;
 }
+
+export function ServiceUnavailable({limited}:{limited:boolean}) {
+  return <main className="account-gateway">
+    <section>
+      <p className="section-kicker">PITCH ARCHIVE</p>
+      <h1>ただいま接続できません</h1>
+      <p role="alert">{limited
+        ? "データベースの利用上限に達しました。日次上限の場合は日本時間の午前9時以降にお試しください。"
+        : "データの読み込みに失敗しました。少し待ってから再試行してください。"}</p>
+      <button type="button" onClick={()=>window.location.reload()}>再試行</button>
+    </section>
+  </main>;
+}

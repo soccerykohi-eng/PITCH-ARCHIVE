@@ -14,6 +14,7 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import D1Panel from "./components/d1-panel";
 import AdminOverview from "./components/admin-overview";
 import CoinGrant from "./coin-grant";
 import NativeBackButton from "./components/native-back-button";
@@ -1289,6 +1290,26 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
     setActiveTab(routeTab);
     setSocialSubpageOpen(false);
   }
+  const needsParticipants = activeTab === "admin" && (adminView === "players" || adminView === "coins");
+  const [roster, setRoster] = useState<{dashboard:typeof dashboard; users:DashboardUser[] | null}>();
+  const [attempt, retryParticipants] = useState(0);
+  useEffect(() => {
+    if (!needsParticipants || dashboard.session.role !== "admin") return;
+    const controller = new AbortController();
+    async function read() {
+      try {
+        const res = await fetch("/api/admin/participants", {signal:controller.signal,cache:"no-store"});
+        if (!res.ok) throw Error();
+        const {users} = await res.json();
+        if (!Array.isArray(users)) throw Error();
+        if (!controller.signal.aborted) setRoster({dashboard, users});
+      } catch {
+        if (!controller.signal.aborted) setRoster({dashboard, users:null});
+      }
+    }
+    void read();
+    return () => controller.abort();
+  }, [dashboard, needsParticipants, attempt]);
   const needsCatalog = activeTab === "admin" && (adminView === "cards" || adminView === "packs");
   const catalogCache = useRef<{account:string; revision:number; time:number} | null>(null);
   const [catalogRevision, invalidateCatalog] = useState(0);
@@ -1460,11 +1481,10 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
     );
 
   const isAdmin = dashboard.session.role === "admin";
-  const pendingUsers = dashboard.users.filter(
-    (user) => user.role === "player" && user.status === "pending",
-  );
+  const participants = roster?.dashboard === dashboard ? roster.users : undefined;
+  const pendingCount = dashboard.adminCounts?.pending ?? 0;
   const ownedIds = activeTab === "packs" ? getOwnedIds(dashboard.collection) : new Set<string>();
-  const playerUsers = dashboard.users.filter((user) => user.role === "player");
+  const playerUsers = (participants ?? []).filter((user) => user.role === "player");
   const normalizedUserSearch = userSearch.trim().toLocaleLowerCase();
   const isCleanupCandidate=(user:UserView) => !user.googleLinked && user.cardCount === 0 && user.friendCount === 0 && user.tradeCount === 0 && user.packOpeningCount === 0;
   const filteredUsers = playerUsers.filter((user) =>
@@ -1631,7 +1651,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                     <strong>運営ダッシュボード</strong>
                     <small>参加者・パック・操作ログを管理</small>
                   </span>
-                  {pendingUsers.length ? <b>{pendingUsers.length}</b> : null}
+                  {pendingCount ? <b>{pendingCount}</b> : null}
                   <ChevronRight />
                 </button>
               </div>
@@ -1670,13 +1690,19 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                   className={adminView === view ? "is-active" : ""}
                   onClick={() => setAdminView(view)}>
                   <Icon aria-hidden="true"/>{label}
-                  {view === "players" && pendingUsers.length > 0 && <b>{pendingUsers.length}</b>}
+                  {view === "players" && pendingCount > 0 && <b>{pendingCount}</b>}
                 </button>
               ))}
             </nav>
+            {needsParticipants && !participants && <div role="status" className="admin-compact-panel">
+              {participants === null ? <>参加者を読み込めませんでした <Button onClick={() => {
+                setRoster(undefined); retryParticipants(n => n+1);
+              }}>再試行</Button></> : "参加者を読み込み中…"}
+            </div>}
+            {adminView === "overview" && <D1Panel/>}
             {adminView === "overview" && (
               <AdminOverview packs={dashboard.packs} capacity={MAX_PUBLISHED_PACKS}
-                pending={pendingUsers.length} players={playerUsers.length}
+                pending={pendingCount} players={dashboard.adminCounts?.players ?? 0}
                 showPending={() => {
                   openAdmin("players");
                   setUserFilter("pending");
@@ -1688,14 +1714,14 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                 }}
               />
             )}
-            {adminView === "players" ? (
+            {adminView === "players" && participants ? (
               <section className="admin-section admin-compact-panel">
                 <div className="admin-section-head">
                   <div>
                     <h3>参加者管理</h3>
                     <p>承認・停止・プロフィール初期化</p>
                   </div>
-                  <span>{pendingUsers.length} PENDING</span>
+                  <span>{pendingCount} PENDING</span>
                 </div>
                 <div className="admin-list-toolbar">
                   <Input
@@ -1908,7 +1934,7 @@ export default function ArchiveApp({ initialTab="packs",initialSocialView="frien
                 onNotice={setNotice}
               />
             ) : null}
-            {adminView === "coins" ? (
+            {adminView === "coins" && participants ? (
               <CoinGrant users={playerUsers} refresh={refreshDashboard} />
             ) : null}
           </TabsContent>

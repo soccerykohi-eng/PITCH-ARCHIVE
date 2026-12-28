@@ -32,7 +32,7 @@ test("coin grants have a dedicated admin tab and shortcut, with history under ov
   const overview = await readFile(new URL("../app/components/admin-overview.tsx", import.meta.url), "utf8");
   assert.match(app, /\["coins", "コイン配布", Coins\]/);
   assert.match(app, /openAdmin\("coins"\)/);
-  assert.match(app, /adminView === "coins" \? \(\s*<CoinGrant/);
+  assert.match(app, /adminView === "coins" && participants \? \(\s*<CoinGrant/);
   assert.equal(app.match(/<CoinGrant/g)?.length, 1);
   assert.doesNotMatch(app, /"ツール"|adminView === "operations"/);
   assert.match(overview, /<summary>操作履歴<\/summary>\s*\{showLogs && <AdminOperations/);

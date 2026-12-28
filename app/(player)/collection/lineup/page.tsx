@@ -10,7 +10,7 @@ import { formations, place, reshape, validLineup, type Formation, type Lineup } 
 import "./lineup.css";
 
 export default function LineupPage() {
-  const {dashboard, refreshDashboard} = useAppData();
+  const {dashboard, recentDashboard, refreshDashboard} = useAppData();
   const router = useRouter();
   const [team, setTeam] = useState<Lineup>();
   const [dirty, setDirty] = useState(false);
@@ -26,14 +26,18 @@ export default function LineupPage() {
     const controller = new AbortController();
     async function load() {
       try {
-        const [res, latest] = await Promise.all([
-          fetch("/api/lineup", {cache:"no-store", signal:controller.signal}),
-          refreshDashboard(),
-        ]);
+        const res = await fetch("/api/lineup", {cache:"no-store", signal:controller.signal});
         const data = await res.json();
-        if (!res.ok || !latest || !validLineup(data)) throw Error();
-        const owned = new Set(latest.collection.map(card => card.id));
-        if (data.slots.some(id => id && !owned.has(id))) throw Error();
+        if (!res.ok || !validLineup(data) || controller.signal.aborted) throw Error();
+        const cached = retry ? null : recentDashboard();
+        const ownsAll = (cards:{id:string}[]) => {
+          const owned = new Set(cards.map(card => card.id));
+          return data.slots.every(id => !id || owned.has(id));
+        };
+        if (!cached || !ownsAll(cached.collection)) {
+          const latest = await refreshDashboard();
+          if (!latest || !ownsAll(latest.collection)) throw Error();
+        }
         if (!controller.signal.aborted) setTeam(data);
       } catch {
         if (!controller.signal.aborted) setMessage("編成を読み込めませんでした");
@@ -41,7 +45,7 @@ export default function LineupPage() {
     }
     void load();
     return () => controller.abort();
-  }, [retry, refreshDashboard]);
+  }, [retry, recentDashboard, refreshDashboard]);
 
   function back() {
     if (!dirty || window.confirm("保存していない変更を破棄しますか？")) router.push("/collection");

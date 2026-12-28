@@ -14,8 +14,26 @@ export async function getDashboardData(member: AppMember): Promise<Dashboard> {
     getPacksForUser(member.email,member.role === "admin"),
     getCollection(member.email),
   ]);
-  let users:DashboardUser[]=[];
-  if (member.role === "admin") {
+  const counts = member.role === "admin" ? await db.prepare(
+    "SELECT COUNT(*) AS players, COUNT(*) FILTER (WHERE status='pending') AS pending FROM users WHERE role='player'"
+  ).all<{players:number;pending:number}>() : null;
+  const [social,gifts,stars]=await db.batch<Record<string, unknown>>([
+    db.prepare(`SELECT
+      (SELECT COUNT(*) FROM friendships WHERE (user_a_email=? OR user_b_email=?) AND requested_by<>? AND status='pending') AS requests,
+      (SELECT COUNT(*) FROM trades WHERE recipient_email=? AND status='pending') AS trades`)
+      .bind(member.email,member.email,member.email,member.email),
+    db.prepare(`SELECT n.id,n.message,n.read_at AS claimed,n.created_at AS created,
+        json_extract(a.detail,'$.amount') AS amount FROM notifications n
+        JOIN audit_logs a ON a.id=n.reference_id AND a.target_type='gift'
+        WHERE n.reference_type='coin-gift' AND n.user_email=? ORDER BY n.created_at DESC`).bind(member.email),
+    favoriteList(db,member.email),
+  ]);
+  return { session:member,packs,collection,users:[],adminCounts:counts?.results[0],favorites:favoriteIds(stars.results),gifts:gifts.results as Dashboard["gifts"],
+    requests:Number((social.results[0] as Record<string,number>)?.requests??0),trades:Number((social.results[0] as Record<string,number>)?.trades??0) };
+}
+
+export async function getParticipants() {
+    const db=getRawDb();
     const result=await db.prepare(`SELECT u.email,u.display_name AS displayName,u.avatar_key AS avatarKey,u.role,u.status,u.points,u.last_seen_at AS lastSeenAt,u.created_at AS createdAt,
       CASE WHEN gi.user_email IS NULL THEN 0 ELSE 1 END AS googleLinked,
       COALESCE((SELECT SUM(c.quantity) FROM collection c WHERE c.user_email=u.email),0) AS cardCount,
@@ -36,19 +54,5 @@ export async function getDashboardData(member: AppMember): Promise<Dashboard> {
           SELECT recipient_email FROM trades WHERE recipient_email<>proposer_email
         ) GROUP BY email
       ) t ON t.email=u.email ORDER BY u.created_at DESC`).all<DashboardUserRow>();
-    users=result.results.map(({ avatarKey,...user }:DashboardUserRow) => ({ ...user,avatarUrl:avatarKey ? `/api/avatar/${encodeURIComponent(avatarKey)}` : null }));
-  }
-  const [social,gifts,stars]=await db.batch<Record<string, unknown>>([
-    db.prepare(`SELECT
-      (SELECT COUNT(*) FROM friendships WHERE (user_a_email=? OR user_b_email=?) AND requested_by<>? AND status='pending') AS requests,
-      (SELECT COUNT(*) FROM trades WHERE recipient_email=? AND status='pending') AS trades`)
-      .bind(member.email,member.email,member.email,member.email),
-    db.prepare(`SELECT n.id,n.message,n.read_at AS claimed,n.created_at AS created,
-        json_extract(a.detail,'$.amount') AS amount FROM notifications n
-        JOIN audit_logs a ON a.id=n.reference_id AND a.target_type='gift'
-        WHERE n.reference_type='coin-gift' AND n.user_email=? ORDER BY n.created_at DESC`).bind(member.email),
-    favoriteList(db,member.email),
-  ]);
-  return { session:member,packs,collection,users,favorites:favoriteIds(stars.results),gifts:gifts.results as Dashboard["gifts"],
-    requests:Number((social.results[0] as Record<string,number>)?.requests??0),trades:Number((social.results[0] as Record<string,number>)?.trades??0) };
+    return result.results.map(({ avatarKey,...user }:DashboardUserRow) => ({ ...user,avatarUrl:avatarKey ? `/api/avatar/${encodeURIComponent(avatarKey)}` : null }));
 }

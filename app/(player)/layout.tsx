@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Startup from "../loading";
 import { headers } from "next/headers";
-import AccountGateway from "../account-gateway";
+import AccountGateway, { ServiceUnavailable } from "../account-gateway";
 import { isLineBrowser } from "../line-browser";
 import BottomNavigation from "../components/app/bottom-navigation";
 import { AppDataProvider } from "../components/app/app-data-provider";
@@ -15,6 +15,16 @@ export default function PlayerLayout({ children }: { children: React.ReactNode }
 }
 
 async function PlayerSession({ children }: { children: React.ReactNode }) {
+  try {
+    return await playerPage(children);
+  } catch (error) {
+    const limited = error instanceof Error && /exceeded.*limit|quota|daily limit/i.test(error.message);
+    console.error(limited ? "D1 usage limit during startup" : "Startup data unavailable");
+    return <ServiceUnavailable limited={limited} />;
+  }
+}
+
+async function playerPage(children:React.ReactNode) {
   const member = await getMember();
   // A redirect inside the streamed Suspense boundary can leave a blank page.
   if (!member) {
