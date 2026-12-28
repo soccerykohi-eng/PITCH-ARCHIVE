@@ -24,15 +24,32 @@ export async function beginGoogleOAuth(request:Request,flow:Omit<SignedFlow,"pur
   return { url:target.toString(),cookie:sessionCookie(GOOGLE_OAUTH_COOKIE,token,GOOGLE_FLOW_MAX_AGE,isSecureRequest(request)) };
 }
 
-export async function fetchGoogleIdentity(request:Request,code:string,codeVerifier:string,admin=false) {
+export async function fetchGoogleIdentity(request:Request,code:string,codeVerifier:string,admin=false,
+  onProfile: () => void = () => {}) {
   const client=getGoogleClient();
   const signal = AbortSignal.timeout(15000);
   const tokenResponse=await fetch(GOOGLE_TOKEN_ENDPOINT,{ signal, method:"POST",headers:{ "content-type":"application/x-www-form-urlencoded" },body:new URLSearchParams({ code,client_id:client.clientId,client_secret:client.clientSecret,redirect_uri:callbackUrl(request,admin),grant_type:"authorization_code",code_verifier:codeVerifier }) });
   if (!tokenResponse.ok) return null;
   const token=await tokenResponse.json() as { access_token?:string };
   if (!token.access_token) return null;
-  const userResponse=await fetch(GOOGLE_USERINFO_ENDPOINT,{ signal, headers:{ authorization:`Bearer ${token.access_token}` } });
-  if (!userResponse.ok) return null;
-  const user=await userResponse.json() as { sub?:string;email?:string;name?:string };
-  return user.sub ? { sub:user.sub,email:user.email ?? "",name:user.name ?? "" } : null;
+  onProfile();
+  // Userinfo is a read. Retry a transient failure once within the original
+  // deadline. Never repeat the authorization-code exchange.
+  for (let attempt=0; attempt<2; attempt++) {
+    try {
+      const userResponse=await fetch(GOOGLE_USERINFO_ENDPOINT,{
+        signal, headers:{ authorization:`Bearer ${token.access_token}` },
+      });
+      if (userResponse.status>=500 && attempt===0) {
+        await userResponse.body?.cancel();
+        continue;
+      }
+      if (!userResponse.ok) return null;
+      const user=await userResponse.json() as { sub?:string;email?:string;name?:string };
+      return user.sub ? { sub:user.sub,email:user.email ?? "",name:user.name ?? "" } : null;
+    } catch (error) {
+      if (signal.aborted || attempt===1 || !(error instanceof TypeError)) throw error;
+    }
+  }
+  return null;
 }

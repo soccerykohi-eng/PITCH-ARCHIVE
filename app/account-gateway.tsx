@@ -14,7 +14,7 @@ const messages:Record<string,string>={
   registered:"登録済みのGoogleアカウントでログインしてください。",
 };
 
-export default function AccountGateway({ google,inLine=false }:{ google:string;inLine?:boolean }) {
+export default function AccountGateway({ google,inLine=false,diagnostic }:{ google:string;inLine?:boolean;diagnostic?:string }) {
   const [dismissed,setDismissed]=useState(false);
   const showCreate=google === "new" && !dismissed;
   const [busy,setBusy]=useState(false);
@@ -59,7 +59,7 @@ export default function AccountGateway({ google,inLine=false }:{ google:string;i
       <a className="google-login-button" href="/api/auth/google/start?mode=login"><b aria-hidden="true">G</b>Googleで続ける</a>
       <small>Googleアカウントで<br />ログイン・アカウント復元できます</small>
     </>}
-    {message && !inLine ? <p role="status">{message}</p> : null}
+    {message && !inLine ? <p role="status">{message}{diagnostic && <>（エラー {diagnostic}）</>}</p> : null}
   </section></main>;
 }
 

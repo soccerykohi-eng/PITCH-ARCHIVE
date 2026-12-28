@@ -56,3 +56,16 @@ test("signed-out deep links render login or LINE guidance without a streamed red
     assert.match(html,expected);
   }
 });
+
+test("login recovery shows only known diagnostic codes", async () => {
+  const {default: worker} = await import("../dist/server/index.js");
+  for (const reason of ["L08", "unknown"]) {
+    const response = await worker.fetch(
+      new Request("http://localhost/?google=unavailable&reason="+reason, {headers:{accept:"text/html"}}),
+      {ASSETS:{fetch:async () => new Response(null,{status:404})}},
+      {waitUntil(){},passThroughOnException(){}},
+    );
+    const html = await response.text();
+    assert.equal(html.includes("エラー "),reason==="L08");
+  }
+});
