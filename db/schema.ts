@@ -105,7 +105,8 @@ export const friendships = sqliteTable("friendships", {
   status: text("status", { enum:["pending","accepted"] }).notNull().default("pending"),
   createdAt: integer("created_at", { mode:"timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode:"timestamp_ms" }).notNull(),
-}, (table) => [primaryKey({ columns:[table.userAEmail,table.userBEmail] })]);
+}, (table) => [primaryKey({ columns:[table.userAEmail,table.userBEmail] }),
+  index("idx_friendships_b_status").on(table.userBEmail,table.status)]);
 
 export const trades = sqliteTable("trades", {
   id: text("id").primaryKey(),
@@ -116,7 +117,10 @@ export const trades = sqliteTable("trades", {
   status: text("status", { enum:["pending","accepted","declined","cancelled"] }).notNull().default("pending"),
   createdAt: integer("created_at", { mode:"timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode:"timestamp_ms" }).notNull(),
-});
+}, table => [
+  index("idx_trades_proposer_status").on(table.proposerEmail,table.status,table.updatedAt),
+  index("idx_trades_recipient_status").on(table.recipientEmail,table.status,table.updatedAt),
+]);
 
 export const notifications = sqliteTable("notifications", {
   id: text("id").primaryKey(),
@@ -129,7 +133,9 @@ export const notifications = sqliteTable("notifications", {
   referenceId: text("reference_id"),
   readAt: integer("read_at", { mode:"timestamp_ms" }),
   createdAt: integer("created_at", { mode:"timestamp_ms" }).notNull(),
-});
+}, table => [
+  index("idx_notifications_user_ref_date").on(table.userEmail,table.referenceType,table.createdAt),
+]);
 
 export const pushSubscriptions = sqliteTable("push_subscriptions", {
   endpoint: text("endpoint").primaryKey(),

@@ -29,6 +29,7 @@ type AppData = {
   error: string;
   activeRoot: RootPath|null;
   selectRoot: (path:RootPath) => void;
+  recentDashboard: () => Dashboard | null;
   refreshDashboard: () => Promise<Dashboard | null>;
 };
 
@@ -62,6 +63,7 @@ export function AppDataProvider({ children,initialDashboard }: { children: React
   // Only passive refreshes reuse the in-memory snapshot. Mutations always revalidate.
   const lastRefresh = useRef(0);
   useEffect(() => { lastRefresh.current = Date.now(); }, []);
+  const snapshot = useRef(initialDashboard);
   const currentRequest = useRef<AbortController | null>(null);
   const refreshDashboard = useCallback(async () => {
     currentRequest.current?.abort();
@@ -77,6 +79,7 @@ export function AppDataProvider({ children,initialDashboard }: { children: React
         return null;
       }
       lastRefresh.current = Date.now();
+      snapshot.current = result;
       setDashboard(result as Dashboard);
       setError("");
       return result as Dashboard;
@@ -111,7 +114,11 @@ export function AppDataProvider({ children,initialDashboard }: { children: React
     };
   }, [pathname, refreshDashboard]);
 
-  const value = useMemo(() => ({ dashboard, initializing:false, refreshing, error, activeRoot, selectRoot, refreshDashboard }), [dashboard, refreshing, error, activeRoot, selectRoot, refreshDashboard]);
+  const recentDashboard = useCallback(() => {
+    const age = Date.now() - lastRefresh.current;
+    return !currentRequest.current && age >= 0 && age < 30_000 ? snapshot.current : null;
+  }, []);
+  const value = useMemo(() => ({ dashboard, initializing:false, refreshing, error, activeRoot, selectRoot, recentDashboard, refreshDashboard }), [dashboard, refreshing, error, activeRoot, selectRoot, recentDashboard, refreshDashboard]);
   return <AppDataContext.Provider value={value}>
     <FavoritesProvider key={dashboard.session.email} account={dashboard.session.email}
       initialIds={dashboard.favorites ?? []} enabled={dashboard.session.status === "approved"}>

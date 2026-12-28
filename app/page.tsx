@@ -1,4 +1,4 @@
-import AccountGateway, { OpenHome } from "./account-gateway";
+import AccountGateway, { OpenHome, ServiceUnavailable } from "./account-gateway";
 import { getMember, getSessionSecret } from "./server-auth";
 import { cookies, headers } from "next/headers";
 import { isLineBrowser } from "./line-browser";
@@ -11,6 +11,16 @@ export default async function Home({ searchParams }:{ searchParams:Promise<{ goo
   const {google="", reason=""} = await searchParams;
   const inLine=isLineBrowser((await headers()).get("user-agent"));
   if (inLine && google === "browser") return <AccountGateway google="" inLine />;
+  try {
+    return await loginPage(google, reason, inLine);
+  } catch (error) {
+    const limited = error instanceof Error && /exceeded.*limit|quota|daily limit/i.test(error.message);
+    console.error(limited ? "D1 usage limit during startup" : "Startup data unavailable");
+    return <ServiceUnavailable limited={limited} />;
+  }
+}
+
+async function loginPage(google:string, reason:string, inLine:boolean) {
   const member=await getMember();
   if (member) return <OpenHome />;
   // A shared URL such as /?google=new must never stand in for a verified registration.

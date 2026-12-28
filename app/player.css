@@ -1755,3 +1755,11 @@ dialog.pa-fan-editor {
 }
 .xi-link svg { color:var(--pa-accent) }
 .xi-link svg:last-child { margin-left:auto }
+
+.d1-panel { margin:12px 0; font-size:13px; line-height:1.6 }
+.d1-panel h3 { display:flex; align-items:center; justify-content:space-between }
+.d1-panel button { color:var(--pa-accent); min-height:44px; font-weight:700 }
+.d1-panel p { color:var(--pa-text-2) }
+.d1-panel progress { display:block; width:100%; accent-color:var(--pa-accent); margin:4px 0 8px }
+.d1-panel [data-warn=true],.d1-panel [role=alert] { color:var(--pa-danger) }
+.d1-panel [data-warn=true] progress { accent-color:var(--pa-danger) }

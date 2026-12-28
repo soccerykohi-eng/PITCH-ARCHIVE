@@ -252,3 +252,14 @@ test("only transient Google profile reads retry, never the code exchange",async 
   assert.equal(await google.fetchGoogleIdentity(request,"test","test"),null);
   assert.equal(calls.length,2);
 });
+
+test("D1 failures at startup offer recovery without disclosing the database error", async()=>{
+  const page=load("page.tsx",{
+    "./account-gateway":{ServiceUnavailable:function Unavailable(){}},
+    "./server-auth":{getMember:async()=>{throw Error("D1 exceeded daily limit (internal)")}},
+    "./session":session,"./line-browser":lineBrowser,"@/db":{},
+    "next/headers":{headers:async()=>new Headers()},
+  });
+  const result=await page.default({searchParams:Promise.resolve({})});
+  assert.deepEqual(result.props,{limited:true});
+});

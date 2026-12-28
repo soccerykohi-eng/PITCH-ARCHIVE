@@ -19,4 +19,5 @@ export type Dashboard = {
   collection: SharedCard[];
   favorites?: string[];
   users: DashboardUser[];
+  adminCounts?: {players:number; pending:number};
 };
